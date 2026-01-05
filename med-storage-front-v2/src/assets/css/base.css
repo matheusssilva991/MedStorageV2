@@ -1,0 +1,52 @@
+/* semantic color variables for this project */
+:root {
+  --color-background: #f2f2f2;
+  --color-heading: #67b181;
+  --color-text: #73BF8E;
+  --border-radius: 5px;
+
+  /* Botões */
+  --color-background-btn-primary: #73BF8E;
+  --color-background-btn-primary-hover: #67b181;
+  --color-text-btn-primary: #fff;
+
+  --color-background-btn-secondary: #6c757d;
+  --color-background-btn-secondary-hover: #565e64;
+  --color-text-btn-secondary: #fff;
+
+  --color-background-btn-danger: #dc3545;
+  --color-background-btn-danger-hover: #b02a37;
+  --color-text-btn-danger: #fff;
+
+  --color-background-btn-disabled: #666666;
+
+  /* Input */
+  --color-border-input: #dbd8d8;
+  --color-background-input: #ffff;
+  --color-placeholder-input: #dbd8d8;
+  --color-background-input-disabled: #f2f2f2;
+  --color-text-input-disabled: #a8a8a8;
+  --color-text-input: #8a8a8a;
+
+  /* Box */
+  --color-background-box: #ffff;
+
+  /* NavSide */
+  --color-background-navside: #ffff;
+  --color-border-navside: #dbd8d8;
+  --color-background-navside-hover: #73BF8E;
+  --color-text-navside-hover: #ffff;
+
+  /* Header */
+  --color-background-header: #ffff;
+  --color-dropdown-border: #dbd8d8;
+
+  /* Table */
+  --color-background-table-hover: #f2f2f2;
+  --color-text-table-hover: #ffff;
+  --color-body-table: #80BFAD;
+  --color-border-table: #e0e0e0;
+
+  /* Modal */
+  --color-border-modal: #e0e0e0;
+}
