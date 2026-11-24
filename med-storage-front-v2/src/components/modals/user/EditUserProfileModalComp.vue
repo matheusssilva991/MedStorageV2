@@ -20,7 +20,7 @@
                         <InputComp placeholder="Informe sua senha" type="password" id="password"
                             v-model="password" name="password" />
                         <ul class="input-field-error" v-if="errors?.password">
-                            <li v-for="error in errors?.password?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.password?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -29,7 +29,7 @@
                         <InputComp placeholder="Informe sua senha" type="password" id="confirmPassword"
                             v-model="confirmPassword" name="confirmPassword" />
                         <ul class="input-field-error" v-if="errors?.confirmPassword">
-                            <li v-for="error in errors?.confirmPassword?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.confirmPassword?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -69,8 +69,10 @@
 </template>
 
 <script setup lang="ts">
-import { getData, updateData } from '@/helpers/api';
-import { toastError, toastSuccess } from '@/helpers/toast-messages';
+import { api, reportApiError } from '@/helpers/api';
+import type { User } from '@/helpers/models';
+import { updateSessionUser } from '@/helpers/auth';
+import { toastSuccess } from '@/helpers/toast-messages';
 import { onMounted, ref } from 'vue';
 import * as z from 'zod';
 import ButtonComp from '../../buttons/ButtonComp.vue';
@@ -114,8 +116,8 @@ const formSchema = z.object({
     path: ['confirmPassword'],
 });
 
-type formSchema = z.infer<typeof formSchema>;
-const errors = ref<z.ZodFormattedError<formSchema> | null>(null);
+type FormValues = z.infer<typeof formSchema>;
+const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 const props = defineProps({
     open: {
@@ -162,11 +164,13 @@ async function update() {
         lattes: lattes.value,
     };
 
-    const response = await updateData(`http://localhost:3000/api/user/${props.userId}`, data);
-
-    if (response) {
+    try {
+        const response = await api.patch<User>(`/user/${props.userId}`, data);
+        updateSessionUser(response.data);
         toastSuccess('Perfil atualizado com sucesso.');
         close();
+    } catch (error) {
+        reportApiError(error);
     }
 }
 
@@ -177,14 +181,18 @@ const close = () => {
 };
 
 onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/user/${props.userId}`);
-    const user = response.data;
-    name.value = user.name;
-    email.value = user.email;
-    institution.value = user.institution;
-    country.value = user.country;
-    city.value = user.city;
-    lattes.value = user.lattes;
+    try {
+        const response = await api.get<User>(`/user/${props.userId}`);
+        const user = response.data;
+        name.value = user.name;
+        email.value = user.email;
+        institution.value = user.institution;
+        country.value = user.country;
+        city.value = user.city ?? '';
+        lattes.value = user.lattes ?? '';
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 </script>

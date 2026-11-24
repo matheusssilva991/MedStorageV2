@@ -3,192 +3,185 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
-import { Model, Types } from 'mongoose';
-import { SolicitationStatus } from '../../enum/solicitationStatus.enum';
+import {
+  ClientSession,
+  Connection,
+  QueryFilter,
+  Model,
+  Types,
+  mongo,
+} from 'mongoose';
+import { listOptions, literalSearch } from '../../list-query';
 import { SolicitationType } from '../../enum/solicitationType.enum';
+import { UserRole } from '../../enum/userRole.enum';
+import { approveSolicitation } from '../solicitation/approve-solicitation';
 import { Solicitation } from '../solicitation/schema/solicitation.schema';
 import { CreateUserBySolicitationDto } from './dto/create-user-by-solicitation.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { User } from './schema/user.schema';
 import { UserFilterDto } from './dto/user-filter.dto';
+import { User } from './schema/user.schema';
 
 @Injectable()
 export class UserService {
   constructor(
-    @InjectModel('user') private userModel: Model<User>,
-    @InjectModel('solicitation') private solicitationModel: Model<Solicitation>,
+    @InjectModel('user') private readonly userModel: Model<User>,
+    @InjectModel('solicitation')
+    private readonly solicitationModel: Model<Solicitation>,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   async create(data: CreateUserDto) {
-    // verifica se o email já está cadastrado
     await this.emailAlreadyExists(data.email);
-
-    // cripitografar a senha do usuário
-    const { password } = data;
-    const salt = await bcrypt.genSalt(10);
-    data['password'] = await bcrypt.hash(password, salt);
-
-    // cria o novo usuário e salva ele no banco de dados
-    const user = (await new this.userModel(data).save()).toObject();
-    delete user['password'];
-    return user;
+    return this.save({
+      ...data,
+      password: await bcrypt.hash(data.password, 10),
+    });
   }
 
-  async createBySolicitation(data: CreateUserBySolicitationDto) {
-    const solicitation = await this.solicitationModel
-      .findById(data.solicitationId)
-      .exec();
-
-    // verifica se a solicitação existe
-    if (!solicitation) {
-      throw new NotFoundException('Solicitação não encontrada.');
-    }
-
-    // verifica se a solicitação já foi atendida
-    if (solicitation.status !== 'pending') {
-      throw new BadRequestException('Solicitação já atendida.');
-    }
-
-    // verifica se o tipo da solicitação é de usuário
-    if (solicitation.type !== SolicitationType.NewUser) {
-      throw new NotFoundException('Tipo de solicitação inválida.');
-    }
-
-    // verifica se o email já está cadastrado
-    await this.emailAlreadyExists(solicitation.data['email']);
-
-    // cria o novo usuário e salva ele no banco de dados
-    const user = (
-      await new this.userModel(solicitation.data).save()
-    ).toObject();
-
-    if (user) {
-      // Altera status da solicitação
-      await this.solicitationModel.updateOne(
-        {
-          _id: data.solicitationId,
-        },
-        {
-          status: SolicitationStatus.Aproved,
-        },
+  async provisionFirstAdmin(data: CreateUserDto) {
+    if (await this.userModel.exists({ role: UserRole.Admin })) {
+      throw new BadRequestException(
+        'Já existe um administrador. Use a gestão de usuários.',
       );
     }
+    await this.emailAlreadyExists(data.email);
 
-    delete user['password'];
-    return user;
+    // Concurrent bootstrap commands share the same unique ID.
+    const adminId = new Types.ObjectId('000000000000000000000001');
+    return this.save({
+      ...data,
+      _id: adminId,
+      role: UserRole.Admin,
+      password: await bcrypt.hash(data.password, 10),
+    });
   }
 
-  async findAll() {
-    return await this.userModel.find({}, { password: 0 }).exec();
+  async createBySolicitation({ solicitationId }: CreateUserBySolicitationDto) {
+    return approveSolicitation(
+      this.connection,
+      this.solicitationModel,
+      solicitationId,
+      SolicitationType.NewUser,
+      async (data, session) => {
+        const { name, email, password, institution, country, city, lattes } =
+          data;
+        if (typeof email !== 'string' || typeof password !== 'string') {
+          throw new BadRequestException(
+            'Dados da solicitação de usuário inválidos.',
+          );
+        }
+        await this.emailAlreadyExists(email, session);
+        return this.save(
+          {
+            name,
+            email,
+            password,
+            institution,
+            country,
+            city,
+            lattes,
+            role: UserRole.User,
+          },
+          session,
+        );
+      },
+    );
   }
 
-  async findAllWithFilter(query: UserFilterDto) {
-    const { name, institution, country, city, role, page, limit, sort } = query;
-
-    const filter = {
-      ...(name && { name: { $regex: name, $options: 'i' } }),
-      ...(institution && {
-        institution: { $regex: institution, $options: 'i' },
-      }),
-      ...(country && { country: { $regex: country, $options: 'i' } }),
-      ...(city && { city: { $regex: city, $options: 'i' } }),
-      ...(role && { role }),
-    };
-
-    // Paginação
-    const defaultLimit = limit || 10;
-    const skip = page ? (page - 1) * defaultLimit : 0;
-
-    // Ordenação
-    let sortObject: string;
+  private async save(data: Record<string, unknown>, session?: ClientSession) {
     try {
-      sortObject = JSON.parse(sort);
+      return (await new this.userModel(data).save({ session })).toJSON();
     } catch (error) {
-      sortObject = sort || 'name';
+      if (error instanceof mongo.MongoServerError && error.code === 11000) {
+        throw new BadRequestException('Email já cadastrado.');
+      }
+      throw error;
     }
+  }
 
-    return await this.userModel
-      .find(filter, { password: 0 }, { limit, skip })
-      .sort(sortObject)
+  findAll() {
+    return this.userModel.find().exec();
+  }
+
+  findAllWithFilter(query: UserFilterDto) {
+    const filter: QueryFilter<User> = {};
+    for (const key of ['name', 'institution', 'country', 'city'] as const) {
+      if (query[key]) filter[key] = literalSearch(query[key]);
+    }
+    if (query.role) filter.role = query.role;
+    return this.userModel
+      .find(
+        filter,
+        null,
+        listOptions(query, 'name', [
+          'name',
+          'email',
+          'institution',
+          'country',
+          'city',
+          'role',
+          'createdAt',
+          'updatedAt',
+        ]),
+      )
       .exec();
   }
 
   async findOne(id: Types.ObjectId) {
-    const user = await this.userModel.findById(id, { password: false }).exec();
-
-    // se o usuário não existir, lança uma exceção
-    if (!user) {
-      throw new NotFoundException('Usuário não encontrado.');
-    }
-
+    const user = await this.userModel.findById(id).exec();
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
     return user;
   }
 
-  async findOneByEmail(email: string) {
-    const user = await this.userModel.findOne({ email }).exec();
+  findCredentials(email: string) {
+    return this.userModel.findOne({ email }).select('+password').exec();
+  }
 
-    // se o usuário não existir, lança uma exceção
-    if (!user) {
-      throw new NotFoundException('Usuário não encontrado.');
-    }
-
-    return user;
+  findSessionUser(id: string) {
+    return this.userModel
+      .findById(id)
+      .select('_id name email role institution country city lattes')
+      .exec();
   }
 
   async update(id: Types.ObjectId, data: UpdateUserDto) {
-    // verifica se o usuário existe
     const user = await this.findOne(id);
-
-    // verifica se o email já está cadastrado
-    if (user.email !== data.email) {
+    if (data.email !== undefined && user.email !== data.email) {
       await this.emailAlreadyExists(data.email);
     }
+    const changes = { ...data };
+    if (data.password !== undefined)
+      changes.password = await bcrypt.hash(data.password, 10);
 
-    // Cripitografar a senha do usuário
-    if (data.password) {
-      const salt = await bcrypt.genSalt(10);
-      data['password'] = await bcrypt.hash(data.password, salt);
+    try {
+      const updated = await this.userModel
+        .findByIdAndUpdate(
+          id,
+          { $set: changes },
+          { returnDocument: 'after', runValidators: true },
+        )
+        .exec();
+      if (!updated) throw new NotFoundException('Usuário não encontrado.');
+      return updated;
+    } catch (error) {
+      if (error instanceof mongo.MongoServerError && error.code === 11000) {
+        throw new BadRequestException('Email já cadastrado.');
+      }
+      throw error;
     }
-
-    // Atualiza o usuário no banco de dados
-    const updatedUser = await this.userModel
-      .findByIdAndUpdate(id, data, { new: true })
-      .exec();
-
-    // Retorna o usuário sem a senha
-    delete updatedUser['password'];
-    return updatedUser;
   }
 
   async remove(id: Types.ObjectId) {
-    // verifica se o usuário existe
-    const user = this.userModel.findOneAndDelete(id).exec();
-
-    // se o usuário não existir, lança uma exceção
-    if (!user) {
-      throw new NotFoundException('Usuário não encontrado.');
-    }
-
+    const user = await this.userModel.findByIdAndDelete(id).exec();
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
     return user;
   }
 
-  async emailExists(email: string) {
-    const user = await this.userModel.exists({ email });
-
-    // se o email não existir, lança uma exceção
-    if (!user) {
-      throw new NotFoundException('Email não encontrado.');
-    }
-  }
-
-  async emailAlreadyExists(email: string) {
-    const user = await this.userModel.exists({ email });
-
-    // se o email já estiver cadastrado, lança uma exceção
-    if (user) {
+  async emailAlreadyExists(email: string, session?: ClientSession) {
+    if (await this.userModel.exists({ email }).session(session ?? null)) {
       throw new BadRequestException('Email já cadastrado.');
     }
   }

@@ -1,34 +1,35 @@
-import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsPositive } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { UserRole } from '../../../enum/userRole.enum';
+import { ListQuery } from '../../../list-query';
 
-export class UserFilterDto {
+export class UserFilterDto extends ListQuery {
+  @IsString()
+  @MaxLength(200)
   @IsOptional({ message: 'Nome é opcional.' })
-  name: string;
+  @ApiPropertyOptional({ maxLength: 200 })
+  name?: string;
 
+  @IsString()
+  @MaxLength(200)
   @IsOptional({ message: 'Instituição é opcional.' })
-  institution: string;
+  @ApiPropertyOptional({ maxLength: 200 })
+  institution?: string;
 
+  @IsString()
+  @MaxLength(200)
   @IsOptional({ message: 'País é opcional.' })
-  country: string;
+  @ApiPropertyOptional({ maxLength: 200 })
+  country?: string;
 
+  @IsString()
+  @MaxLength(200)
   @IsOptional({ message: 'Cidade é opcional.' })
-  city: string;
+  @ApiPropertyOptional({ maxLength: 200 })
+  city?: string;
 
-  @IsOptional({ message: 'Cargo é opcional.' })
-  role: string;
-
-  @IsNumber({}, { message: 'Página deve ser um número.' })
-  @IsPositive({ message: 'Página deve ser um número positivo.' })
-  @Type(() => Number)
-  @IsOptional({ message: 'Página é opcional.' })
-  page: number;
-
-  @IsNumber({}, { message: 'Limite deve ser um número.' })
-  @IsPositive({ message: 'Limite deve ser um número positivo.' })
-  @Type(() => Number)
-  @IsOptional({ message: 'Limite é opcional.' })
-  limit: number;
-
-  @IsOptional({ message: 'Campo sort é opcional.' })
-  sort: string;
+  @IsOptional()
+  @IsEnum(UserRole)
+  @ApiPropertyOptional({ enum: UserRole, enumName: 'UserRole' })
+  role?: UserRole;
 }

@@ -1,18 +1,15 @@
 <template>
     <div class="text-area-container">
         <slot name="icon"></slot>
-        <textarea :type="type" :placeholder="placeholder" :cols="cols" :rows="rows" :disabled="isDisabled"
+        <textarea :id="id" :placeholder="placeholder" :cols="cols" :rows="rows" :disabled="isDisabled"
         :name="name" :maxlength="maxLength" :required="isRequired" v-model="inputValue"></textarea>
     </div>
 </template>
 
 <script setup lang="ts">
 
-const props = defineProps({
-    type: {
-        type: String,
-        default: 'text'
-    },
+defineProps({
+    id: String,
     placeholder: {
         type: String,
         default: ''

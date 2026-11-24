@@ -8,7 +8,7 @@
                         <InputComp placeholder="Informe o nome do banco" id="name" :isRequired="true" v-model="name"
                             name="name" />
                         <ul class="input-field-error" v-if="errors?.name">
-                            <li v-for="error in errors?.name?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.name?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -17,7 +17,7 @@
                         <SelectInputComp :options="examTypes" id="examType" :isRequired="true" v-model="examType"
                             name="examType" />
                         <ul class="input-field-error" v-if="errors?.examType">
-                            <li v-for="error in errors?.examType?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.examType?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -26,16 +26,16 @@
                         <SelectInputComp :options="imageTypes" id="imageType" :isRequired="true" v-model="imageType"
                             name="imageType" />
                         <ul class="input-field-error" v-if="errors?.imageType">
-                            <li v-for="error in errors?.imageType?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.imageType?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
                     <div class="input-field">
-                        <label for="imageType">Qualidade das imagens *</label>
+                        <label for="imageQuality">Qualidade das imagens *</label>
                         <InputComp placeholder="8, 12, 16" id="imageQuality" :isRequired="true" v-model="imageQuality"
                             name="imageQuality" />
                         <ul class="input-field-error" v-if="errors?.imageQuality">
-                            <li v-for="error in errors?.imageQuality?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.imageQuality?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -44,7 +44,7 @@
                         <TextAreaCompVue id="description" :isRequired="true" v-model="description" name="description"
                         :max-length="maxLength" :cols="100" :rows="10" placeholder="Informe uma breve descrição do banco"/>
                         <ul class="input-field-error" v-if="errors?.description">
-                            <li v-for="error in errors?.description?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.description?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -53,7 +53,7 @@
                         <InputComp placeholder="Informe a URL do banco de imagens" id="url" :isRequired="false" v-model="url"
                             name="url"/>
                         <ul class="input-field-error" v-if="errors?.url">
-                            <li v-for="error in errors?.url?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.url?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
                 </div>
@@ -70,25 +70,25 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
+import type { DatabaseSummary, ExamType, ImageType } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
-import axios from 'axios';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
 import TextAreaCompVue from '../../inputs/TextAreaComp.vue';
 import { ref, onMounted, computed } from 'vue';
 import * as z from 'zod';
 import SelectInputComp from '@/components/inputs/SelectInputComp.vue';
-import { getData, updateData } from '@/helpers/api';
-import { toastSuccess, toastError } from '@/helpers/toast-messages';
+import { toastSuccess } from '@/helpers/toast-messages';
 
 const name = ref("");
 const description = ref("");
-const examType: any = ref({});
-const imageType: any = ref({});
+const examType = ref<{ _id: string; value: string }>();
+const imageType = ref<{ _id: string; value: string }>();
 const imageQuality = ref("");
 const url = ref("");
-const examTypes = ref([]);
-const imageTypes = ref([]);
+const examTypes = ref<{ _id: string; value: string }[]>([]);
+const imageTypes = ref<{ _id: string; value: string }[]>([]);
 const maxLength = 2000;
 
 const imageQualityArray = computed(() => {
@@ -108,8 +108,8 @@ const formSchema = z.object({
     url: z.string().optional(),
 });
 
-type formSchema = z.infer<typeof formSchema>;
-const errors = ref<z.ZodFormattedError<formSchema> | null>(null);
+type FormValues = z.infer<typeof formSchema>;
+const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 const props = defineProps({
     open: {
@@ -126,8 +126,8 @@ const onSubmit = async () => {
     const valid = formSchema.safeParse({
         name: name.value,
         description: description.value,
-        examType: examType.value.value,
-        imageType: imageType.value.value,
+        examType: examType.value?.value ?? '',
+        imageType: imageType.value?.value ?? '',
         imageQuality: imageQuality.value,
         url: url.value
     });
@@ -143,40 +143,45 @@ const update = async () => {
     const data = {
         name: name.value,
         description: description.value,
-        examType: examType.value._id,
-        imageType: imageType.value._id,
+        examType: examType.value?._id,
+        imageType: imageType.value?._id,
         imageQuality: imageQualityArray.value,
         url: url.value
     };
 
-    const response = await updateData(`http://localhost:3000/api/database/${props.databaseId}`, data);
-
-    if (response) {
+    try {
+        await api.patch(`/database/${props.databaseId}`, data);
         toastSuccess('Banco de imagens atualizado com sucesso!');
         close();
+    } catch (error) {
+        reportApiError(error);
     }
 };
 
 onMounted(async () => {
-    const examTypeResponse = await getData('http://localhost:3000/api/exam-types');
-    const imageTypeResponse = await getData('http://localhost:3000/api/image-types');
+    try {
+        const examTypeResponse = await api.get<ExamType[]>('/exam-types');
+        const imageTypeResponse = await api.get<ImageType[]>('/image-types');
 
-    examTypes.value = examTypeResponse.data.map((examType: any) => {
-        return { value : examType.name, _id: examType._id };
-    })
-    imageTypes.value = imageTypeResponse.data.map((imageType: any) => {
-        return { value : imageType.name, _id: imageType._id };
-    })
+        examTypes.value = examTypeResponse.data.map((examType) => {
+            return { value : examType.name, _id: examType._id };
+        })
+        imageTypes.value = imageTypeResponse.data.map((imageType) => {
+            return { value : imageType.name, _id: imageType._id };
+        })
 
-    const response = await getData(`http://localhost:3000/api/database/${props.databaseId}`);
-    const database = response.data;
+        const response = await api.get<DatabaseSummary>(`/database/${props.databaseId}`);
+        const database = response.data;
 
-    name.value = database.name;
-    description.value = database.description;
-    url.value = database.url;
-    imageQuality.value = database.imageQuality.join(', ');
-    examType.value = { value: database.examType.name, _id: database.examType._id };
-    imageType.value = { value: database.imageType.name, _id: database.imageType._id };
+        name.value = database.name;
+        description.value = database.description;
+        url.value = database.url ?? '';
+        imageQuality.value = database.imageQuality.join(', ');
+        examType.value = examTypes.value.find(({ _id }) => _id === database.examType?._id);
+        imageType.value = imageTypes.value.find(({ _id }) => _id === database.imageType?._id);
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 const emit = defineEmits(["close"]);

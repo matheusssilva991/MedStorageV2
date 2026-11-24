@@ -1,9 +1,7 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { AuthModule } from '../auth/auth.module';
-import { ExamTypeModule } from '../exam-type/exam-type.module';
-import { ImageTypeModule } from '../image-type/image-type.module';
-import { UserModule } from '../user/user.module';
+import { ExamTypeSchema } from '../exam-type/schema/exam-type.entity';
+import { ImageTypeSchema } from '../image-type/schema/image-type.entity';
 import { DatabaseController } from './database.controller';
 import { DatabaseService } from './database.service';
 import { DatabaseSchema } from './schema/database.entity';
@@ -13,12 +11,10 @@ import { SolicitationSchema } from '../solicitation/schema/solicitation.schema';
   imports: [
     MongooseModule.forFeature([
       { name: 'database', schema: DatabaseSchema },
+      { name: 'examType', schema: ExamTypeSchema },
+      { name: 'imageType', schema: ImageTypeSchema },
       { name: 'solicitation', schema: SolicitationSchema },
     ]),
-    forwardRef(() => ExamTypeModule),
-    forwardRef(() => ImageTypeModule),
-    forwardRef(() => UserModule),
-    AuthModule,
   ],
   controllers: [DatabaseController],
   providers: [DatabaseService],

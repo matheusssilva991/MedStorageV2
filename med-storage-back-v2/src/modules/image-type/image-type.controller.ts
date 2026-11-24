@@ -1,3 +1,6 @@
+import { ApiTags } from '@nestjs/swagger';
+import { ApiEndpoint } from '../../docs/api-endpoint';
+import { ImageTypeResponse } from '../../docs/api-responses';
 import {
   Body,
   Controller,
@@ -7,20 +10,19 @@ import {
   Post,
   Query,
   UseGuards,
-  UsePipes,
-  ValidationPipe,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { Roles } from 'src/decorators/role.decorator';
-import { UserRole } from 'src/enum/userRole.enum';
-import { JwtAuthGuard } from 'src/guards/auth.guard';
-import { RolesGuard } from 'src/guards/role.guard';
+import { Roles } from '../../decorators/role.decorator';
+import { UserRole } from '../../enum/userRole.enum';
+import { JwtAuthGuard } from '../../guards/auth.guard';
+import { RolesGuard } from '../../guards/role.guard';
 import { ParamID } from '../../decorators/params-id.decorator';
 import { CreateImageTypeDto } from './dto/create-image-type.dto';
 import { UpdateImageTypeDto } from './dto/update-image-type.dto';
 import { ImageTypeService } from './image-type.service';
 import { ImageTypeFilterDto } from './dto/image-type-filter.dto';
 
+@ApiTags('Tipos de imagem')
 @Controller('api')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ImageTypeController {
@@ -28,13 +30,20 @@ export class ImageTypeController {
 
   @Post('image-type')
   @Roles(UserRole.Admin)
+  @ApiEndpoint('Cadastrar tipo de imagem', ImageTypeResponse, {
+    created: true,
+    errors: { 400: 'Dados inválidos ou nome já cadastrado.' },
+  })
   async create(@Body() createImageTypeDto: CreateImageTypeDto) {
     return this.imageTypeService.create(createImageTypeDto);
   }
 
   @Get('image-types')
   @Roles(UserRole.Admin, UserRole.User)
-  @UsePipes(new ValidationPipe({ transform: true }))
+  @ApiEndpoint('Listar tipos de imagem', ImageTypeResponse, {
+    array: true,
+    errors: { 400: 'Filtros, paginação ou ordenação inválidos.' },
+  })
   async findAll(@Query() query: ImageTypeFilterDto) {
     if (Object.keys(query).length)
       return this.imageTypeService.findAllWithFilter(query);
@@ -43,12 +52,20 @@ export class ImageTypeController {
 
   @Get('image-type/:id')
   @Roles(UserRole.Admin, UserRole.User)
+  @ApiEndpoint('Consultar tipo de imagem', ImageTypeResponse, {
+    id: true,
+    errors: { 404: 'Registro não encontrado.' },
+  })
   async findOne(@ParamID() id: Types.ObjectId) {
     return this.imageTypeService.findOne(id);
   }
 
   @Patch('image-type/:id')
   @Roles(UserRole.Admin)
+  @ApiEndpoint('Atualizar parcialmente um tipo de imagem', ImageTypeResponse, {
+    id: true,
+    errors: { 404: 'Registro não encontrado.' },
+  })
   async update(
     @ParamID() id: Types.ObjectId,
     @Body() updateImageTypeDto: UpdateImageTypeDto,
@@ -58,6 +75,13 @@ export class ImageTypeController {
 
   @Delete('image-type/:id')
   @Roles(UserRole.Admin)
+  @ApiEndpoint('Excluir tipo de imagem', ImageTypeResponse, {
+    id: true,
+    errors: {
+      400: 'Identificador inválido ou tipo em uso.',
+      404: 'Registro não encontrado.',
+    },
+  })
   async remove(@ParamID() id: Types.ObjectId) {
     return this.imageTypeService.remove(id);
   }

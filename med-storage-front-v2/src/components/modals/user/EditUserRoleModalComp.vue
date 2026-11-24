@@ -44,7 +44,7 @@
                         <SelectInputComp :options="roles" id="role" :isRequired="true" v-model="role"
                             name="role" />
                         <ul class="input-field-error" v-if="errors?.role">
-                            <li v-for="error in errors?.role?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.role?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
                 </div>
@@ -61,7 +61,8 @@
 </template>
 
 <script setup lang="ts">
-import { getData, updateData } from '@/helpers/api';
+import { api, reportApiError } from '@/helpers/api';
+import type { User } from '@/helpers/models';
 import { toastSuccess } from '@/helpers/toast-messages';
 import { onMounted, ref } from 'vue';
 import * as z from 'zod';
@@ -88,8 +89,8 @@ const formSchema = z.object({
     })
 });
 
-type formSchema = z.infer<typeof formSchema>;
-const errors = ref<z.ZodFormattedError<formSchema> | null>(null);
+type FormValues = z.infer<typeof formSchema>;
+const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 const props = defineProps({
     open: {
@@ -120,12 +121,13 @@ async function updateRole() {
         role: processedRole
     };
 
-    const response = await updateData(`http://localhost:3000/api/user/${props.userId}`, data)
-
-    if (response) {
+    try {
+        await api.patch(`/user/${props.userId}`, data);
         toastSuccess('Cargo atualizado com sucesso!');
         close();
-    } 
+    } catch (error) {
+        reportApiError(error);
+    }
 }
 
 const emit = defineEmits(["close"]);
@@ -135,16 +137,20 @@ const close = () => {
 };
 
 onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/user/${props.userId}`);
-    const user = response.data;
-    name.value = user.name;
-    email.value = user.email;
-    institution.value = user.institution;
-    country.value = user.country;
-    city.value = user.city;
-    lattes.value = user.lattes;
-    role.value = user.role === "admin" ? { value: 'Administrador', id: 2 } : 
-    { value: 'Pesquisador', id: 1 };
+    try {
+        const response = await api.get<User>(`/user/${props.userId}`);
+        const user = response.data;
+        name.value = user.name;
+        email.value = user.email;
+        institution.value = user.institution;
+        country.value = user.country;
+        city.value = user.city ?? '';
+        lattes.value = user.lattes ?? '';
+        role.value = user.role === "admin" ? { value: 'Administrador', id: 2 } :
+        { value: 'Pesquisador', id: 1 };
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 </script>

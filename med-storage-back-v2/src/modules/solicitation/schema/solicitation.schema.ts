@@ -14,7 +14,7 @@ export class Solicitation {
   status: SolicitationStatus;
 
   @Prop({ required: true, type: Object })
-  data: object;
+  data: Record<string, unknown>;
 }
 
 export const SolicitationSchema = SchemaFactory.createForClass(Solicitation);

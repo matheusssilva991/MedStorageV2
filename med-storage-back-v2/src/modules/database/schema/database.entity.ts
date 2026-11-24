@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type DatabaseDocument = HydratedDocument<Database>;
 
@@ -10,23 +10,23 @@ export class Database {
 
   @Prop({
     required: true,
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'examType',
   })
-  examType: any;
+  examType: Types.ObjectId;
 
   @Prop({ required: true })
   description: string;
 
-  @Prop({ required: true })
-  imageQuality: Array<number>;
+  @Prop({ required: true, type: [Number] })
+  imageQuality: number[];
 
   @Prop({
     required: true,
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'imageType',
   })
-  imageType: any;
+  imageType: Types.ObjectId;
 
   @Prop({ required: false, default: '' })
   url: string;

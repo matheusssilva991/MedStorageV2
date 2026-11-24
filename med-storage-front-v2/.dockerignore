@@ -10,9 +10,8 @@ dist-ssr/
 *.local
 
 # Variáveis de ambiente
-.env
-.env.local
-.env.*.local
+.env*
+*.tsbuildinfo
 
 # IDE
 .vscode/
@@ -32,6 +31,3 @@ logs/
 # Coverage de testes
 coverage/
 .nyc_output/
-
-# Nginx
-nginx.conf

@@ -1,22 +1,11 @@
-import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsPositive } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { ListQuery } from '../../../list-query';
 
-export class ExamTypeFilterDto {
+export class ExamTypeFilterDto extends ListQuery {
+  @IsString()
+  @MaxLength(200)
   @IsOptional({ message: 'Nome é opcional.' })
-  name: string;
-
-  @IsNumber({}, { message: 'Página deve ser um número.' })
-  @IsPositive({ message: 'Página deve ser um número positivo.' })
-  @Type(() => Number)
-  @IsOptional({ message: 'Página é opcional.' })
-  page: number;
-
-  @IsNumber({}, { message: 'Limite deve ser um número.' })
-  @IsPositive({ message: 'Limite deve ser um número positivo.' })
-  @Type(() => Number)
-  @IsOptional({ message: 'Limite é opcional.' })
-  limit: number;
-
-  @IsOptional({ message: 'Campo sort é opcional.' })
-  sort: string;
+  @ApiPropertyOptional({ maxLength: 200 })
+  name?: string;
 }

@@ -44,7 +44,7 @@
                 </div>
 
             </form>
-            <div v-if="isLogged" class="logged-menu-dropdown">
+            <div v-if="user" class="logged-menu-dropdown">
                 <ButtonDropdownComp :text="user.name">
                     <template #icon>
                         <font-awesome-icon icon="fa-solid fa-circle-user" />
@@ -54,13 +54,13 @@
                             Editar Perfil
                         </li>
                         <li @click="logout">
-                            <router-link to="/">Logout</router-link>
+                            Logout
                         </li>
                     </template>
                 </ButtonDropdownComp>
             </div>
         </div>
-        <EditUserProfileModalComp v-if="isOpenEditProfileModal" :open="isOpenEditProfileModal"
+        <EditUserProfileModalComp v-if="user && isOpenEditProfileModal" :open="isOpenEditProfileModal"
          @close="isOpenEditProfileModal = !isOpenEditProfileModal" :userId="user._id" />
     </header>
 </template>
@@ -75,114 +75,65 @@ import {
     faKey, faBars, faCircleUser
 } from '@fortawesome/free-solid-svg-icons';
 import { useRouter } from 'vue-router';
-import { toastSuccess, toastError } from '@/helpers/toast-messages';
-import axios from 'axios';
-import { ref, onMounted, onUnmounted, watch } from 'vue';
-import { checkToken } from '@/helpers/auth';
+import { toastSuccess } from '@/helpers/toast-messages';
+import { reportApiError } from '@/helpers/api';
+import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { loadSession, sessionUser as user, signIn, signOut } from '@/helpers/auth';
 import EditUserProfileModalComp from './modals/user/EditUserProfileModalComp.vue';
 
-// Variáveis
-const router = useRouter(); // Para navegação
+const router = useRouter();
 library.add(faArrowRightToBracket, faUserPlus, faUser, faKey, faBars, faCircleUser);
 
 const email = ref('');
 const password = ref('');
-const windowWidth = ref(window.innerWidth)
-const windowHeight = ref(window.innerHeight)
-const isSmallScreen = ref(false);
+const isSmallScreen = ref(window.innerWidth < 768);
 const isClicked = ref(false);
-const isLogged = ref(false);
-const user = ref();
-const currentRoute = ref(router.currentRoute.value.path);
-const isOpenEditProfileModal = ref();
+const isLogged = computed(() => !!user.value);
+const isOpenEditProfileModal = ref(false);
 
-if (windowWidth.value < 720) {
-    isSmallScreen.value = true;
-}
-
-// Funções
-const login = async () => {
+async function login() {
     try {
-        const response = await axios.post('http://localhost:3000/api/login', {
-            email: email.value,
-            password: password.value
-        });
-
-        const { accessToken } = response.data;
-        localStorage.setItem('token', accessToken);
-        isLogged.value = true;
-        user.value = await checkToken(accessToken);
-
-        await router.push('/databases');
+        if (!await signIn(email.value, password.value)) return;
+        password.value = '';
+        isClicked.value = false;
+        await router.push({ name: 'databases' });
         toastSuccess('Login efetuado com sucesso!');
-    } catch (error: any) {
-        const messages = error.response.data.message;
-
-        if (Array.isArray(messages)) {
-            for (let message of messages) {
-                toastError(message);
-            }
-        } else {
-            toastError(messages);
-        }
+    } catch (error) {
+        reportApiError(error);
     }
 }
 
-const logout = () => {
-    localStorage.removeItem('token');
-    isLogged.value = false;
+function logout() {
+    signOut();
     email.value = '';
     password.value = '';
+    isOpenEditProfileModal.value = false;
     toastSuccess('Logout efetuado com sucesso!');
 }
 
-const goToRegister = () => {
-    router.push('/register');
+function goToRegister() {
+    void router.push({ name: 'register' });
 }
 
-const handleResize = () => {
-    windowWidth.value = window.innerWidth;
-    windowHeight.value = window.innerHeight;
+function handleResize() {
+    isSmallScreen.value = window.innerWidth < 768;
+    if (!isSmallScreen.value) isClicked.value = false;
 }
 
 onMounted(async () => {
     window.addEventListener('resize', handleResize);
-
-    const token = localStorage.getItem('token');
-    user.value = await checkToken(token);
-
-    if (user.value) {
-        isLogged.value = true;
-        currentRoute.value = localStorage.getItem('currentRoute') || '/databases';
-        
-
-        if (currentRoute.value === '/' || currentRoute.value === '/register') {
-            await router.push('/databases');
-        } else {
-            await router.push(currentRoute.value);
+    await router.isReady();
+    if (router.currentRoute.value.name !== 'home') return;
+    try {
+        if (await loadSession() && router.currentRoute.value.name === 'home') {
+            await router.replace({ name: 'databases' });
         }
-    }
-})
-
-onUnmounted(() => {
-    window.removeEventListener('resize', handleResize);
-    localStorage.removeItem('currentRoute');
-})
-
-watch(windowWidth, (newWidth) => {
-    if (newWidth < 768) {
-        isSmallScreen.value = true;
-    } else {
-        isClicked.value = false;
-        isSmallScreen.value = false;
+    } catch (error) {
+        reportApiError(error);
     }
 });
 
-watch(router.currentRoute, (newRoute) => {
-    currentRoute.value = newRoute.path;
-    localStorage.setItem('currentRoute', newRoute.path);
-})
-
+onUnmounted(() => window.removeEventListener('resize', handleResize));
 </script>
 
 <style scoped>

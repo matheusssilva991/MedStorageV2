@@ -4,36 +4,36 @@
             <div class="form-container">
                 <div class="input-field">
                     <label for="name">Nome *</label>
-                    <InputComp id="name" :isRequired="true" :is-disabled="true" v-model="database.name" name="name"/>
+                    <InputComp id="name" :isRequired="true" :is-disabled="true" :model-value="database?.name ?? ''" name="name"/>
                 </div>
 
                 <div class="input-field">
                     <label for="examType">Tipo de exame*</label>
-                    <InputComp id="examType" :isRequired="true" :is-disabled="true" v-model="database.examType.name"
+                    <InputComp id="examType" :isRequired="true" :is-disabled="true" :model-value="database?.examType?.name ?? ''"
                         name="examType"/>
                 </div>
 
                 <div class="input-field">
                     <label for="imageType">Tipo de imagem *</label>
-                    <InputComp id="imageType" :isRequired="true" v-model="database.imageType.name" :is-disabled="true"
+                    <InputComp id="imageType" :isRequired="true" :model-value="database?.imageType?.name ?? ''" :is-disabled="true"
                         name="imageType" />
                 </div>
 
                 <div class="input-field">
-                    <label for="imageType">Qualidade das imagens *</label>
-                    <InputComp id="imageQuality" :isRequired="true" v-model="database.imageQuality"
+                    <label for="imageQuality">Qualidade das imagens *</label>
+                    <InputComp id="imageQuality" :isRequired="true" :model-value="database?.imageQuality?.join(', ') ?? ''"
                         name="imageQuality" :is-disabled="true" />
                 </div>
 
                 <div class="input-field">
                     <label for="description">Descrição *</label>
-                    <TextAreaCompVue id="description" :isRequired="true" v-model="database.description" name="description"
+                    <TextAreaCompVue id="description" :isRequired="true" :model-value="database?.description ?? ''" name="description"
                         :max-length="maxLength" :cols="100" :rows="10" :is-disabled="true"/>
                 </div>
 
                 <div class="input-field">
                     <label for="url">Link do banco</label>
-                    <InputComp id="url" :isRequired="false" v-model="database.url" name="url"
+                    <InputComp id="url" :isRequired="false" :model-value="database?.url ?? ''" name="url"
                         :is-disabled="true" />
                 </div>
             </div>
@@ -48,21 +48,15 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
+import type { DatabaseSummary } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
 import TextAreaCompVue from '../../inputs/TextAreaComp.vue';
 import { ref, onMounted } from 'vue';
-import { getData } from '@/helpers/api';
 
-const database: any = ref({
-    name: '',
-    examType: '',
-    imageType: '',
-    description: '',
-    imageQuality: '',
-    url: ''
-});
+const database = ref<DatabaseSummary>();
 const maxLength = 2000;
 
 const props = defineProps({
@@ -77,9 +71,13 @@ const props = defineProps({
 });
 
 onMounted(async () => {
-    if (!props.open) return;
-    const response = await getData(`http://localhost:3000/api/database/${props.databaseId}`);
-    database.value = response.data;
+    try {
+        if (!props.open) return;
+        const response = await api.get<DatabaseSummary>(`/database/${props.databaseId}`);
+        database.value = response.data;
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 const emit = defineEmits(["close"]);

@@ -5,19 +5,19 @@
             <template #content>
                 <form class="form" @submit.prevent="onSubmit">
                     <div class="input-field">
-                        <label for="name">Name *</label>
+                        <label for="name">Nome *</label>
                         <InputComp placeholder="Informe seu nome" id="name" :isRequired="true" v-model="name" name="name" />
                         <ul class="input-field-error" v-if="errors?.name">
-                            <li v-for="error in errors?.name?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.name?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
                     <div class="input-field">
-                        <label for="E-mail">E-mail *</label>
+                        <label for="email">E-mail *</label>
                         <InputComp placeholder="Informe seu e-mail" type="email" id="email" :isRequired="true"
                             v-model="email" name="email" />
                         <ul class="input-field-error" v-if="errors?.email">
-                            <li v-for="error in errors?.email?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.email?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -26,7 +26,7 @@
                         <InputComp placeholder="Informe sua senha" type="password" :isRequired="true" id="password"
                             v-model="password" name="password" />
                         <ul class="input-field-error" v-if="errors?.password">
-                            <li v-for="error in errors?.password?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.password?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -35,7 +35,7 @@
                         <InputComp placeholder="Informe sua senha" type="password" :isRequired="true" id="confirmPassword"
                             v-model="confirmPassword" name="confirmPassword" />
                         <ul class="input-field-error" v-if="errors?.confirmPassword">
-                            <li v-for="error in errors?.confirmPassword?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.confirmPassword?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -44,7 +44,7 @@
                         <InputComp placeholder="Informe sua instituição" id="institution" :isRequired="true"
                             v-model="institution" name="institution" />
                         <ul class="input-field-error" v-if="errors?.institution">
-                            <li v-for="error in errors?.institution?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.institution?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -53,7 +53,7 @@
                         <InputComp placeholder="Informe seu país" id="country" :isRequired="true" v-model="country"
                             name="country" />
                         <ul class="input-field-error" v-if="errors?.country">
-                            <li v-for="error in errors?.country?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.country?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -61,7 +61,7 @@
                         <label for="city">Cidade</label>
                         <InputComp placeholder="Informe sua Cidade" id="city" v-model="city" name="city" />
                         <ul class="input-field-error" v-if="errors?.city">
-                            <li v-for="error in errors?.city?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.city?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -70,7 +70,7 @@
                         <label for="lattes">Currículo Lattes</label>
                         <InputComp placeholder="Informe o link do Lattes" id="lattes" v-model="lattes" name="lattes" />
                         <ul class="input-field-error" v-if="errors?.lattes">
-                            <li v-for="error in errors?.lattes?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.lattes?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -85,11 +85,11 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
 import BoxComp from '@/components/BoxComp.vue';
 import ButtonComp from '@/components/buttons/ButtonComp.vue';
 import InputComp from '@/components/inputs/InputComp.vue';
-import { toastError, toastSuccess } from '@/helpers/toast-messages';
-import axios from 'axios';
+import { toastSuccess } from '@/helpers/toast-messages';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import * as z from 'zod';
@@ -132,8 +132,8 @@ const formSchema = z.object({
 });
 
 
-type formSchema = z.infer<typeof formSchema>;
-const errors = ref<z.ZodFormattedError<formSchema> | null>(null);
+type FormValues = z.infer<typeof formSchema>;
+const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 async function onSubmit() {
     const valid = formSchema.safeParse({
@@ -160,7 +160,7 @@ function goHome() {
 
 async function register() {
     try {
-        await axios.post('http://localhost:3000/api/solicitation', {
+        await api.post('/solicitation', {
             type: 'newUser',
             data: {
                 name: name.value,
@@ -174,16 +174,8 @@ async function register() {
         });
         toastSuccess('Solicitação de cadastro enviada com sucesso!');
         router.push({ name: 'home' });
-    } catch (error: any) {
-        const messages = error?.response?.data?.message;
-
-        if (typeof messages === 'object') {
-            messages.forEach((message: string) => {
-                toastError(message);
-            });
-        } else {
-            toastError(messages);
-        }
+    } catch (error) {
+        reportApiError(error);
     }
 }
 

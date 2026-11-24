@@ -8,7 +8,7 @@
                         <InputComp placeholder="Informe o nome do tipo de imagem" id="name" :isRequired="true" v-model="name"
                             name="name" />
                         <ul class="input-field-error" v-if="errors?.name">
-                            <li v-for="error in errors?.name?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.name?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -17,7 +17,7 @@
                         <TextAreaCompVue id="description" :isRequired="true" v-model="description" name="description"
                         :max-length="maxLength" :cols="100" :rows="7" placeholder="Informe uma breve descrição do tipo de imagem"/>
                         <ul class="input-field-error" v-if="errors?.description">
-                            <li v-for="error in errors?.description?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.description?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -26,7 +26,7 @@
                         <TextAreaCompVue id="requiredData" :isRequired="true" v-model="requiredData" name="requiredData"
                         :max-length="metadataLength" :cols="100" :rows="5" placeholder="Informe os metadados requeridos separados por virgula"/>
                         <ul class="input-field-error" v-if="errors?.requiredData">
-                            <li v-for="error in errors?.requiredData?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.requiredData?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
 
@@ -35,7 +35,7 @@
                         <TextAreaCompVue id="optionalData" :isRequired="false" v-model="optionalData" name="optionalData"
                         :max-length="metadataLength" :cols="100" :rows="7" placeholder="Informe os metadados opcionais separados por virgula"/>
                         <ul class="input-field-error" v-if="errors?.optionalData">
-                            <li v-for="error in errors?.optionalData?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.optionalData?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
                 </div>
@@ -52,14 +52,14 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
 import ModalComp from '../ModalComp.vue';
-import axios from 'axios';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
 import TextAreaCompVue from '../../inputs/TextAreaComp.vue';
 import { ref } from 'vue';
 import * as z from 'zod';
-import { toastSuccess, toastError } from '../../../helpers/toast-messages';
+import { toastSuccess } from '../../../helpers/toast-messages';
 
 const name = ref("");
 const description = ref("");
@@ -79,8 +79,8 @@ const formSchema = z.object({
     .nullable()
 });
 
-type formSchema = z.infer<typeof formSchema>;
-const errors = ref<z.ZodFormattedError<formSchema> | null>(null);
+type FormValues = z.infer<typeof formSchema>;
+const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 defineProps({
     open: {
@@ -107,18 +107,13 @@ const onSubmit = async () => {
 const register = async () => {
     try {
         const requiredDataArray = requiredData.value.split(',');
-        const optionalDataArray = optionalData.value.split(',');
+        const optionalDataArray = (optionalData.value || '').split(',').map((item) => item.trim()).filter(Boolean);
 
-        await axios.post('http://localhost:3000/api/image-type', {
+        await api.post('/image-type', {
             name: name.value,
             description: description.value,
             requiredData: requiredDataArray,
             optionalData: optionalDataArray
-        },
-        {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
         });
         toastSuccess('Tipo de imagem cadastrado com sucesso!');
         description.value = '';
@@ -127,16 +122,8 @@ const register = async () => {
         optionalData.value = '';
         close();
 
-    } catch (error: any) {
-        const messages = error?.response?.data?.message;
-
-        if (typeof messages === 'object') {
-            messages.forEach((message: string) => {
-                toastError(message);
-            });
-        } else {
-            toastError(messages);
-        }
+    } catch (error) {
+        reportApiError(error);
     }
 };
 

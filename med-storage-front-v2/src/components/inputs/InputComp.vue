@@ -1,7 +1,7 @@
 <template>
     <div class="input-container">
         <slot name="icon"></slot>
-        <input :type="type" v-model="inputValue" :placeholder="placeholder" :required="isRequired" 
+        <input :id="id" :name="name" :type="type" v-model="inputValue" :placeholder="placeholder" :required="isRequired"
         :disabled="isDisabled">
     </div>
 </template>
@@ -9,6 +9,7 @@
 <script setup lang="ts">
 
 defineProps({
+    id: String,
     type: {
         type: String,
         default: 'text'

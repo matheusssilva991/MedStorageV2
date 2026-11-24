@@ -48,11 +48,12 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
+import type { Solicitation } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
 import { ref, onMounted } from 'vue';
-import { getData } from '../../../helpers/api';
 
 const user = ref({
     name: '',
@@ -75,9 +76,15 @@ const props = defineProps({
 });
 
 onMounted(async () => {
-    if (!props.open) return;
-    const response = await getData(`http://localhost:3000/api/solicitation/${props.solicitationId}`);
-    user.value = response.data.data;
+    try {
+        if (!props.open) return;
+        const response = await api.get<Solicitation>(`/solicitation/${props.solicitationId}`);
+        if (response.data.type === 'newUser' && 'email' in response.data.data) {
+            user.value = { ...response.data.data, city: response.data.data.city ?? '', lattes: response.data.data.lattes ?? '' };
+        }
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 const emit = defineEmits(["close"]);

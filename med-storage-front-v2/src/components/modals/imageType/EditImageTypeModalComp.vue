@@ -8,7 +8,7 @@
                         <InputComp placeholder="Informe o nome do tipo de imagem" id="name" :isRequired="true" v-model="name"
                         name="name" />
                         <ul class="input-field-error" v-if="errors?.name">
-                            <li v-for="error in errors?.name?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.name?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
     
@@ -18,7 +18,7 @@
                             :max-length="maxLength" :cols="100" :rows="10"
                             placeholder="Informe uma breve descrição do tipo de imagem" />
                         <ul class="input-field-error" v-if="errors?.description">
-                            <li v-for="error in errors?.description?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.description?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
     
@@ -28,7 +28,7 @@
                             :max-length="metadataLength" :cols="100" :rows="5"
                             placeholder="Informe os metadados requeridos separados por virgula"/>
                         <ul class="input-field-error" v-if="errors?.requiredData">
-                            <li v-for="error in errors?.requiredData?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.requiredData?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
     
@@ -38,7 +38,7 @@
                             :max-length="metadataLength" :cols="100" :rows="5"
                             placeholder="Informe os metadados requeridos separados por virgula"/>
                         <ul class="input-field-error" v-if="errors?.optionalData">
-                            <li v-for="error in errors?.optionalData?._errors"> {{ error }}</li>
+                            <li v-for="(error, index) in errors?.optionalData?._errors" :key="index"> {{ error }}</li>
                         </ul>
                     </div>
                 </div>
@@ -55,9 +55,9 @@
 </template>
 
 <script setup lang="ts">
-import { getData, updateData } from '@/helpers/api';
-import { toastError, toastSuccess } from '@/helpers/toast-messages';
-import axios from 'axios';
+import { api, reportApiError } from '@/helpers/api';
+import type { ImageType } from '@/helpers/models';
+import { toastSuccess } from '@/helpers/toast-messages';
 import { onMounted, ref } from 'vue';
 import * as z from 'zod';
 import ButtonComp from '../../buttons/ButtonComp.vue';
@@ -94,15 +94,19 @@ const formSchema = z.object({
     .nullable()
 });
 
-type formSchema = z.infer<typeof formSchema>;
-const errors = ref<z.ZodFormattedError<formSchema> | null>(null);
+type FormValues = z.infer<typeof formSchema>;
+const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/image-type/${props.imageTypeId}`);
-    name.value = response.data.name;
-    description.value = response.data.description;
-    requiredData.value = response.data.requiredData.join(',');
-    optionalData.value = response.data.optionalData.join(',') || undefined;
+    try {
+        const response = await api.get<ImageType>(`/image-type/${props.imageTypeId}`);
+        name.value = response.data.name;
+        description.value = response.data.description;
+        requiredData.value = response.data.requiredData.join(',');
+        optionalData.value = response.data.optionalData?.join(',') ?? '';
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 const onSubmit = async () => {
@@ -122,7 +126,7 @@ const onSubmit = async () => {
 
 const update = async () => {
     const requiredDataArray = requiredData.value.split(',');
-    const optionalDataArray = optionalData.value.split(',');
+    const optionalDataArray = (optionalData.value || '').split(',').map((item) => item.trim()).filter(Boolean);
 
     const data = {
         name: name.value,
@@ -131,11 +135,12 @@ const update = async () => {
         optionalData: optionalDataArray
     };
 
-    const response = await updateData(`http://localhost:3000/api/image-type/${props.imageTypeId}`, data);
-    
-    if (response) {
+    try {
+        await api.patch(`/image-type/${props.imageTypeId}`, data);
         toastSuccess('Tipo de imagem atualizado com sucesso!');
         close();
+    } catch (error) {
+        reportApiError(error);
     }
 };
 

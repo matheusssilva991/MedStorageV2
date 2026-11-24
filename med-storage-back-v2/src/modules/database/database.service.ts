@@ -1,203 +1,204 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
-  forwardRef,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { SolicitationStatus } from '../../enum/solicitationStatus.enum';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import {
+  ClientSession,
+  Connection,
+  Model,
+  QueryFilter,
+  Types,
+  mongo,
+} from 'mongoose';
 import { SolicitationType } from '../../enum/solicitationType.enum';
-import { ExamTypeService } from '../exam-type/exam-type.service';
-import { ImageTypeService } from '../image-type/image-type.service';
+import { listOptions, literalSearch } from '../../list-query';
+import { ExamType } from '../exam-type/schema/exam-type.entity';
+import { ImageType } from '../image-type/schema/image-type.entity';
+import { approveSolicitation } from '../solicitation/approve-solicitation';
 import { Solicitation } from '../solicitation/schema/solicitation.schema';
 import { CreateDatabaseBySolicitationDto } from './dto/create-database-by-solicitation.dto';
 import { CreateDatabaseDto } from './dto/create-database.dto';
 import { DatabaseFilterDto } from './dto/database-filter.dto';
 import { UpdateDatabaseDto } from './dto/update-database.dto';
+import { matchDatabaseReferences } from './database-references';
 import { Database } from './schema/database.entity';
 
 @Injectable()
 export class DatabaseService {
   constructor(
     @InjectModel('database') private readonly databaseModel: Model<Database>,
-    @InjectModel('solicitation') private solicitationModel: Model<Solicitation>,
-    @Inject(forwardRef(() => ImageTypeService))
-    private readonly imageTypeService: ImageTypeService,
-    @Inject(forwardRef(() => ExamTypeService))
-    private readonly examTypeService: ExamTypeService,
+    @InjectModel('solicitation')
+    private readonly solicitationModel: Model<Solicitation>,
+    @InjectModel('examType') private readonly examTypeModel: Model<ExamType>,
+    @InjectModel('imageType') private readonly imageTypeModel: Model<ImageType>,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
-  async create(createDatabaseDto: CreateDatabaseDto) {
-    // verifica se o banco de imagens já existe
-    await this.databaseAlreadyExists(createDatabaseDto.name);
+  async create(data: CreateDatabaseDto, session?: ClientSession) {
+    await this.databaseAlreadyExists(data.name, session);
+    await this.validateTypes(data, session);
 
-    await this.examTypeService.findOne(createDatabaseDto.examType);
-    await this.imageTypeService.findOne(createDatabaseDto.imageType);
-
-    const database = new this.databaseModel(createDatabaseDto);
-    return await database.save();
+    try {
+      return await new this.databaseModel(data).save({ session });
+    } catch (error) {
+      this.handleSaveError(error);
+    }
   }
 
-  async createBySolicitation(
-    createDatabaseBySolicitationDto: CreateDatabaseBySolicitationDto,
-  ) {
-    const solicitation = await this.solicitationModel
-      .findById(createDatabaseBySolicitationDto.solicitationId)
-      .exec();
-    const databaseData: any = solicitation.data;
-
-    // verifica se a solicitação existe
-    if (!solicitation) {
-      throw new NotFoundException('Solicitação não encontrada.');
-    }
-
-    // verifica se a solicitação já foi atendida
-    if (solicitation.status !== 'pending') {
-      throw new BadRequestException('Solicitação já atendida.');
-    }
-
-    // verifica se o tipo da solicitação é de usuário
-    if (solicitation.type !== SolicitationType.NewDatabase) {
-      throw new NotFoundException('Tipo de solicitação inválida.');
-    }
-
-    // verifica se o banco já está cadastrado
-    await this.databaseAlreadyExists(databaseData.name);
-
-    // cria o novo usuário e salva ele no banco de dados
-    const database = (
-      await new this.databaseModel(solicitation.data).save()
-    ).toObject();
-
-    if (database) {
-      // Altera status da solicitação
-      await this.solicitationModel.updateOne(
-        {
-          _id: createDatabaseBySolicitationDto.solicitationId,
-        },
-        {
-          status: SolicitationStatus.Aproved,
-        },
-      );
-    }
-
-    return database;
+  createBySolicitation({ solicitationId }: CreateDatabaseBySolicitationDto) {
+    return approveSolicitation(
+      this.connection,
+      this.solicitationModel,
+      solicitationId,
+      SolicitationType.NewDatabase,
+      async (
+        { name, description, examType, imageType, imageQuality, url, path },
+        session,
+      ) => {
+        const data = plainToInstance(CreateDatabaseDto, {
+          name,
+          description,
+          examType,
+          imageType,
+          imageQuality,
+          url,
+          path,
+        });
+        if ((await validate(data)).length) {
+          throw new BadRequestException(
+            'Dados da solicitação de banco de imagens inválidos.',
+          );
+        }
+        return this.create(data, session);
+      },
+    );
   }
 
-  async findAll() {
-    return await this.databaseModel
+  findAll() {
+    return this.databaseModel
       .find()
       .populate('examType')
       .populate('imageType')
-      .sort('createdAt')
+      .sort({ createdAt: 1, _id: 1 })
       .exec();
   }
 
   async findAllWithFilter(query: DatabaseFilterDto) {
-    const {
-      name,
-      imageQuality,
-      examType,
-      description,
-      imageType,
-      page,
-      limit,
-      sort,
-    } = query;
-
-    const filter = {
-      ...(name && { name: { $regex: new RegExp(name, 'i') } }),
-      ...(description && {
-        description: { $regex: new RegExp(description, 'i') },
-      }),
-      ...(imageQuality && { imageQuality: { $in: imageQuality } }),
-    };
-
-    // Paginação
-    const defaultLimit = limit || 10;
-    const skip = page ? (page - 1) * defaultLimit : 0;
-
-    // Ordenação
-    let sortObject: string;
-    try {
-      sortObject = JSON.parse(sort);
-    } catch (error) {
-      sortObject = sort || 'createdAt';
+    const filter: QueryFilter<Database> = {};
+    if (query.name) filter.name = literalSearch(query.name);
+    if (query.description)
+      filter.description = literalSearch(query.description);
+    if (query.imageQuality?.length)
+      filter.imageQuality = { $in: query.imageQuality };
+    const references: QueryFilter<Database>[] = [];
+    if (query.examType) {
+      const ids = await this.examTypeModel.distinct('_id', {
+        name: literalSearch(query.examType),
+      });
+      references.push(matchDatabaseReferences('examType', ids));
+    }
+    if (query.imageType) {
+      const ids = await this.imageTypeModel.distinct('_id', {
+        name: literalSearch(query.imageType),
+      });
+      references.push(matchDatabaseReferences('imageType', ids));
     }
 
-    const databases = await this.databaseModel
-      .find({ ...filter }, {}, { skip, limit })
+    if (references.length) filter.$and = references;
+
+    return this.databaseModel
+      .find(
+        filter,
+        null,
+        listOptions(query, 'createdAt', [
+          'name',
+          'description',
+          'createdAt',
+          'updatedAt',
+        ]),
+      )
       .populate('examType')
       .populate('imageType')
-      .sort(sortObject)
       .exec();
-
-    let filteredDatabases = databases.filter((database) => {
-      const regExp = new RegExp(examType, 'i');
-      return database.examType.name && database.examType.name.match(regExp);
-    });
-
-    filteredDatabases = filteredDatabases.filter((database) => {
-      const regExp = new RegExp(imageType, 'i');
-      return database.imageType?.name && database.imageType?.name.match(regExp);
-    });
-
-    return filteredDatabases || databases;
   }
 
   async findOne(id: Types.ObjectId) {
-    // verifica se o tipo de exame existe
     const database = await this.databaseModel
       .findById(id)
       .populate('examType')
       .populate('imageType')
       .exec();
-
-    if (!database) {
+    if (!database)
       throw new NotFoundException('Banco de imagens não encontrado.');
-    }
-
     return database;
   }
 
-  async update(id: Types.ObjectId, updateDatabaseDto: UpdateDatabaseDto) {
+  async update(id: Types.ObjectId, data: UpdateDatabaseDto) {
     const database = await this.findOne(id);
-
-    // verifica se o banco de imagens já existe
-    if (database.name !== updateDatabaseDto.name) {
-      await this.databaseAlreadyExists(updateDatabaseDto.name);
+    if (data.name !== undefined && data.name !== database.name) {
+      await this.databaseAlreadyExists(data.name);
     }
-
-    await this.examTypeService.findOne(updateDatabaseDto.examType);
-    await this.imageTypeService.findOne(updateDatabaseDto.imageType);
-
-    return await this.databaseModel
-      .findByIdAndUpdate(id, { $set: updateDatabaseDto }, { new: true })
-      .exec();
+    await this.validateTypes(data);
+    try {
+      const updated = await this.databaseModel
+        .findByIdAndUpdate(
+          id,
+          { $set: data },
+          { returnDocument: 'after', runValidators: true },
+        )
+        .exec();
+      if (!updated)
+        throw new NotFoundException('Banco de imagens não encontrado.');
+      return updated;
+    } catch (error) {
+      this.handleSaveError(error);
+    }
   }
 
   async remove(id: Types.ObjectId) {
-    // verifica se o banco de imagens existe
     const database = await this.databaseModel.findByIdAndDelete(id).exec();
-
-    if (!database) {
+    if (!database)
       throw new NotFoundException('Banco de imagens não encontrado.');
-    }
-
     return database;
   }
 
-  async databaseAlreadyExists(name: string) {
-    const database = await this.databaseModel.exists({
-      name: { $regex: new RegExp(`^${name}$`) },
-    });
+  async validateTypes(data: UpdateDatabaseDto, session?: ClientSession) {
+    if (
+      data.examType !== undefined &&
+      !(await this.examTypeModel
+        .exists({ _id: data.examType })
+        .session(session ?? null))
+    ) {
+      throw new NotFoundException('Tipo de exame não encontrado.');
+    }
+    if (
+      data.imageType !== undefined &&
+      !(await this.imageTypeModel
+        .exists({ _id: data.imageType })
+        .session(session ?? null))
+    ) {
+      throw new NotFoundException('Tipo de imagem não encontrado.');
+    }
+  }
 
-    if (database) {
+  async databaseAlreadyExists(name: string, session?: ClientSession) {
+    if (await this.databaseModel.exists({ name }).session(session ?? null)) {
       throw new BadRequestException(
-        'Já existe banco de imagens cadastrado com esse nome',
+        'Já existe banco de imagens cadastrado com esse nome.',
       );
     }
+  }
+
+  private handleSaveError(error: unknown): never {
+    if (error instanceof mongo.MongoServerError && error.code === 11000) {
+      throw new BadRequestException(
+        'Já existe banco de imagens cadastrado com esse nome.',
+      );
+    }
+    throw error;
   }
 }

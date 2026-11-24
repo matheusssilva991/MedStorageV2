@@ -17,6 +17,7 @@
                 </template>
 
                 <template #content>
+                    <p v-if="loading" role="status">Carregando…</p>
                     <table class="table" border="0">
                         <thead>
                             <tr>
@@ -53,13 +54,8 @@
                     </table>
 
                     <div class="buttons-container">
-                        <ButtonComp btn-class="btn-primary" text="< Anterior" @click="page = prevPage(page)"
-                            v-if="page > 1" />
-                        <ButtonComp btn-class="btn-primary" text="Anterior" v-else :isDisabled="true" />
-
-                        <ButtonComp v-if="solicitations.length >= limit" btn-class="btn-primary" text="Próximo >"
-                            @click="page = nextPage(page, solicitations.length)" />
-                        <ButtonComp v-else btn-class="btn-primary" text="Próximo" :isDisabled="true" />
+                        <ButtonComp btn-class="btn-primary" text="Anterior" @click="previous" :isDisabled="loading || page === 1" />
+                        <ButtonComp btn-class="btn-primary" text="Próximo" @click="next" :isDisabled="loading || !hasNext" />
                     </div>
                 </template>
             </BoxComp>
@@ -100,36 +96,36 @@ import InputComp from '@/components/inputs/InputComp.vue';
 import SelectInputComp from '@/components/inputs/SelectInputComp.vue';
 import ViewDatabaseSolicitationModalComp from '@/components/modals/solicitation/ViewDatabaseSolicitationModalComp.vue';
 import ViewUserSolicitationModalComp from '@/components/modals/solicitation/ViewUserSolicitationModalComp.vue';
-import { getData } from '@/helpers/api';
-import { nextPage, prevPage } from '@/helpers/pagination';
+import { api, reportApiError } from '@/helpers/api';
+import { usePagedList } from '@/helpers/pagination';
 import { library } from '@fortawesome/fontawesome-svg-core';
 import { faCheck, faEye, faFilter, faMagnifyingGlass, faPenToSquare, faXmark, faTriangleExclamation, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import ConfirmDialogComp from '@/components/confirmDialog/ConfirmDialogComp.vue';
-import axios from 'axios';
-import { toastError } from '@/helpers/toast-messages';
+
+import type { Solicitation } from '@/helpers/models';
 
 library.add(faEye, faPenToSquare, faMagnifyingGlass, faFilter, faCheck, faXmark, faTriangleExclamation, faCircleExclamation);
 
-// Variáveis reativas
-const solicitations: any = ref([]);
-const user: any = ref({});
 const isOpenViewUserModal = ref(false);
 const isOpenViewDatabaseModal = ref(false);
 const isOpenAcceptConfirmDialog = ref(false);
 const isOpenRejectConfirmDialog = ref(false);
-const search = ref('');
-const filter = ref();
-const page = ref(1);
-const limit = ref(10);
 const solicitationId = ref('');
-const optionTypes = ref([
-    { value: 'Todos os status', _id: '0' },
-    { value: 'Pendente', _id: '1' },
-    { value: 'Aprovada', _id: '2' },
-    { value: 'Rejeitada', _id: '3' }]);
+const search = ref('');
+const optionTypes = [
+    { _id: 'all', value: 'Todos os status' },
+    { _id: 'pending', value: 'Pendente', filter: 'pending' },
+    { _id: 'accepted', value: 'Aprovada', filter: 'accepted' },
+    { _id: 'rejected', value: 'Rejeitada', filter: 'rejected' },
+];
+const filter = ref(optionTypes[0]);
+const { items: solicitations, page, hasNext, loading, refresh, previous, next } =
+    usePagedList<Solicitation>('/solicitations', () => ({
+        name: search.value.trim() || undefined,
+        status: filter.value?.filter,
+    }));
 
-// Funções
 const openViewUserModal = (id: string) => {
     isOpenViewUserModal.value = !isOpenViewUserModal.value;
     solicitationId.value = id;
@@ -170,152 +166,36 @@ const closeRejectConfirmDialog = () => {
     solicitationId.value = '';
 };
 
-const acceptSolicitation = async () => {
+async function acceptSolicitation() {
+    const item = solicitations.value.find(({ _id }) => _id === solicitationId.value);
+    if (!item) return;
+
     try {
-        const responseSolicitation = await getData(`http://localhost:3000/api/solicitation/${solicitationId.value}`);
-        const solicitation = responseSolicitation.data;
-        const token = localStorage.getItem('token');
-        
-        if (solicitation.type === 'newUser') {
-            await axios.post('http://localhost:3000/api/user-by-solicitation', {
-                solicitationId: solicitation._id,
-            }, {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-            
-            });
-        } else if (solicitation.type === 'newDatabase') {
-            await axios.post('http://localhost:3000/api/database-by-solicitation', {
-                solicitationId: solicitation._id,
-            }, {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-            });
-        }
-
-        const response = await getData(`http://localhost:3000/api/solicitations?page=${page.value}&limit=${limit.value}`);
-        solicitations.value = response.data;
-
-        isOpenAcceptConfirmDialog.value = !isOpenAcceptConfirmDialog.value;
-    } catch (error: any) {
-        const messages = error.response.data.message;
-
-		if (Array.isArray(messages)) {
-			for (let message of messages) {
-				toastError(message);
-			}
-		} else {
-			toastError(messages);
-		}
+        const endpoint = item.type === 'newUser' ? '/user-by-solicitation' : '/database-by-solicitation';
+        await api.post(endpoint, { solicitationId: item._id });
+        closeAcceptConfirmDialog();
+        await refresh();
+    } catch (error) {
+        reportApiError(error);
     }
 }
 
-const rejectSolicitation = async () => {
+async function rejectSolicitation() {
     try {
-        const token = localStorage.getItem('token');
-        await axios.patch(`http://localhost:3000/api/solicitation/${solicitationId.value}`, {
-            status: 'rejected',
-        }, {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
-        });
-
-        const response = await getData(`http://localhost:3000/api/solicitations?page=${page.value}&limit=${limit.value}`);
-        solicitations.value = response.data;
-
-        isOpenRejectConfirmDialog.value = !isOpenRejectConfirmDialog.value;
-
-    } catch (error: any) {
-        const messages = error.response.data.message;
-
-		if (Array.isArray(messages)) {
-			for (let message of messages) {
-				toastError(message);
-			}
-		} else {
-			toastError(messages);
-		}
+        await api.patch(`/solicitation/${solicitationId.value}`, { status: 'rejected' });
+        closeRejectConfirmDialog();
+        await refresh();
+    } catch (error) {
+        reportApiError(error);
     }
 }
 
-// HOOKS
-onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/solicitations?page=${page.value}&limit=${limit.value}`);
-    user.value = response.user;
-    solicitations.value = response.data;
-    filter.value = { value: 'Todos os status', _id: '0' };
-});
-
-watch([search, filter], async (newValues) => {
-    const newSearch = newValues[0] == '' ? undefined : newValues[0];
-    let newFilter = newValues[1] == '' ? undefined : newValues[1];
-
-    if (newFilter.value === 'Todos os status') {
-        newFilter = undefined;
-    } else if (newFilter.value === 'Pendente') {
-        newFilter = 'pending';
-    } else if (newFilter.value === 'Aprovada') {
-        newFilter = 'accepted';
-    } else if (newFilter.value === 'Rejeitada') {
-        newFilter = 'rejected';
-    }
-
-    if (newSearch && newFilter) {
-        const response = await getData(`http://localhost:3000/api/solicitations?name=${newSearch}
-		&status=${newFilter}&page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        solicitations.value = response.data;
-    } else if (newFilter) {
-        const response = await getData(`http://localhost:3000/api/solicitations?status=${newFilter}&
-		page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        solicitations.value = response.data;
-        search.value = '';
-    } else if (newSearch) {
-        const response = await getData(`http://localhost:3000/api/solicitations?name=${newSearch}&
-		page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        solicitations.value = response.data;
-        filter.value = filter.value || '';
-    } else {
-        const response = await getData(`http://localhost:3000/api/solicitations?
-		page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        solicitations.value = response.data;
-    }
-
-    page.value = 1;
-    return;
-});
-
-watch(page, async (newPage) => {
-    const response = await getData(`http://localhost:3000/api/solicitations?page=${newPage}&limit=${limit.value}
-	&name=${search.value}&status=${filter.value}`);
-    user.value = response.user;
-    solicitations.value = response.data;
-});
-
-const processedSolicitations = computed(() => {
-    return solicitations.value.map((solicitation: any) => {
-        if (solicitation.type === 'newUser') {
-            solicitation.type = 'Novo usuário';
-        } else if (solicitation.type === 'newDatabase') {
-            solicitation.type = 'Novo banco de imagem';
-        }
-
-        if (solicitation.status === 'pending') {
-            solicitation.status = 'Pendente';
-        } else if (solicitation.status === 'accepted') {
-            solicitation.status = 'Aprovada';
-        } else if (solicitation.status === 'rejected') {
-            solicitation.status = 'Rejeitada';
-        }
-        return solicitation;
-    });
-});
+const statuses = { pending: 'Pendente', accepted: 'Aprovada', rejected: 'Rejeitada' };
+const processedSolicitations = computed(() => solicitations.value.map((item) => ({
+    ...item,
+    type: item.type === 'newUser' ? 'Novo usuário' : 'Novo banco de imagens',
+    status: statuses[item.status],
+})));
 
 </script>
 

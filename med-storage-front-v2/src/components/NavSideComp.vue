@@ -11,7 +11,7 @@
             {{ items[1].text }}
         </router-link>
 
-        <router-link v-if="user.role === 'admin'" :to="items[2].route"
+        <router-link v-if="user?.role === 'admin'" :to="items[2].route"
             :class="{ 'navside-item': true, 'active': items[2].isActive }">
             <font-awesome-icon :icon="items[2].icon" />
             {{ items[2].text }}
@@ -22,7 +22,7 @@
             {{ items[3].text }}
         </router-link>
 
-        <router-link v-if="user.role === 'admin'" :to="items[4].route"
+        <router-link v-if="user?.role === 'admin'" :to="items[4].route"
             :class="{ 'navside-item': true, 'active': items[4].isActive }">
             <font-awesome-icon :icon="items[4].icon" />
             {{ items[4].text }}
@@ -39,53 +39,43 @@ import {
     faImages,
     faUserGroup
 } from '@fortawesome/free-solid-svg-icons';
-import { ref, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import { checkToken } from '@/helpers/auth';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { sessionUser as user } from '@/helpers/auth';
 
 library.add(faDatabase, faImages, faFileImage, faUserGroup, faEnvelopesBulk);
 
-const router = useRouter();
-const currentRoute = ref(router.currentRoute.value.path);
-const token = localStorage.getItem('token');
-const user: any = ref({});
-
-onMounted(async () => {
-    if (token) {
-        user.value = await checkToken(token);
-    }
-})
-
-const items = ref([
+const route = useRoute();
+const items = computed(() => [
     {
         icon: 'fa-solid fa-database',
         text: 'Banco de imagens',
         route: '/databases',
-        isActive: currentRoute.value == '/databases'
+        isActive: route.path === '/databases'
     },
     {
         icon: 'fa-solid fa-images',
         text: 'Imagens',
         route: '/images',
-        isActive: currentRoute.value == '/images'
+        isActive: route.path === '/images'
     },
     {
         icon: 'fa-solid fa-user-group',
         text: 'Usuários',
         route: '/users',
-        isActive: currentRoute.value == '/users'
+        isActive: route.path === '/users'
     },
     {
         icon: 'fa-solid fa-file-image',
         text: 'Tipos de imagens',
         route: '/image-types',
-        isActive: currentRoute.value == '/image-types'
+        isActive: route.path === '/image-types'
     },
     {
         icon: 'fa-solid fa-envelopes-bulk',
         text: 'Solicitações',
         route: '/solicitations',
-        isActive: currentRoute.value == '/solicitations'
+        isActive: route.path === '/solicitations'
     }
 ]);
 

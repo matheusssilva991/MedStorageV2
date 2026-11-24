@@ -1,244 +1,70 @@
 # MedStorage V2
 
-Sistema completo de gerenciamento de armazenamento médico, desenvolvido com arquitetura moderna de frontend e backend separados.
+O MedStorage V2 gerencia usuários, solicitações e catálogos de bancos de imagens, tipos de exames e tipos de imagens. O backend usa NestJS e MongoDB. O frontend usa Vue e Vite.
 
-## 📋 Sobre o Projeto
+## Executar com Docker
 
-O MedStorage V2 é uma aplicação web para gerenciamento de dados médicos, permitindo controle de usuários, solicitações, tipos de exames, tipos de imagens e bancos de dados médicos. O sistema conta com autenticação segura via JWT e diferentes níveis de permissão de usuários.
+Siga o [guia de início rápido](QUICKSTART.md) para configurar o ambiente, subir os serviços e provisionar o primeiro administrador. O navegador acessa o frontend e a API pelo mesmo endereço. O Nginx encaminha `/api` ao backend, e o MongoDB fica em uma rede interna.
 
-## 🏗️ Arquitetura
+| Comando | Ação |
+| --- | --- |
+| `make up` | Inicia os serviços |
+| `make rebuild` | Reconstrói as imagens e recria os serviços conforme necessário |
+| `make status` | Lista os containers |
+| `make logs` | Acompanha os logs |
+| `make down` ou `make clean` | Remove os containers e as redes |
+| `make reset-data` | Remove os containers, as redes e os volumes do MongoDB |
 
-O projeto é dividido em duas aplicações independentes:
+A interface permite solicitar a criação de uma conta de pesquisador. Um administrador aprova o cadastro ou cria usuários diretamente. A gestão dos tipos de exame está disponível pela API. A tela **Imagens de demonstração** exibe somente as amostras empacotadas no frontend.
 
-- **Backend (med-storage-back-v2)**: API RESTful desenvolvida com NestJS
-- **Frontend (med-storage-front-v2)**: Interface web desenvolvida com Vue 3
+### Migrar um volume do Compose anterior
 
-## 🚀 Tecnologias Utilizadas
+A configuração anterior usava MongoDB sem autenticação e fora de um replica set. A inicialização automática do MongoDB cria credenciais apenas em um volume vazio. Para migrar, reserve uma janela de manutenção e mantenha o volume anterior até validar a restauração.
 
-### Backend
+1. Interrompa as gravações na instalação antiga. Exporte a base a partir do container antigo com `mongodump --archive --db medstorage` e guarde o arquivo com acesso restrito.
+2. Prepare o `.env` seguindo o [guia de início rápido](QUICKSTART.md), com uma chave JWT nova. Configure uma porta de frontend livre para a migração.
+3. Use um nome de projeto diferente para criar um **novo volume autenticado** e aguarde a inicialização. Substitua `/caminho/medstorage.archive` pelo backup produzido no passo 1.
 
-- NestJS
-- MongoDB com Mongoose
-- JWT para autenticação
-- Bcrypt para criptografia
-- TypeScript
+   ```bash
+   docker compose -p medstorage-v2-migrado up -d --build --wait
+   docker compose -p medstorage-v2-migrado exec -T mongodb bash -c '
+     mongorestore --uri "mongodb://127.0.0.1:27017/?directConnection=true" \
+       --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" \
+       --authenticationDatabase admin --archive --nsInclude "medstorage.*"
+   ' < /caminho/medstorage.archive
+   ```
 
-### Frontend
+4. Confirme a contagem dos registros restaurados e o login administrativo. Revise as contas com papel de administrador e as solicitações pendentes com cadastro já criado antes de voltar a liberar o acesso. Os usuários precisarão entrar novamente após a troca da chave JWT.
 
-- Vue 3
-- TypeScript
-- Vite
-- Axios
-- Vue Router
-- FontAwesome
+## Desenvolvimento local
 
-## 📦 Estrutura do Projeto
-
-```
-MedStorageV2/
-├── med-storage-back-v2/    # API Backend
-│   ├── src/
-│   ├── package.json
-│   ├── Dockerfile
-│   └── README.md
-├── med-storage-front-v2/   # Interface Frontend
-│   ├── src/
-│   ├── package.json
-│   ├── Dockerfile
-│   └── README.md
-├── docker-compose.yml      # Orquestração dos containers
-├── Makefile               # Comandos facilitadores
-└── README.md              # Este arquivo
-```
-
-## 🐳 Executando com Docker
-
-A maneira mais fácil de executar o projeto completo é usando Docker Compose:
+Use Node.js 24 LTS conforme `.nvmrc` e instale com `make install`. Para executar o backend localmente, preencha `med-storage-back-v2/.env` a partir do modelo e aponte `MONGO_URL` para um MongoDB em replica set. O Vite encaminha `/api` para `http://127.0.0.1:3000` por padrão.
 
 ```bash
-# Usando Docker Compose diretamente
-docker-compose up -d
-
-# OU usando Makefile (recomendado)
-make up
+nvm use
+make install
+make dev-backend
 ```
 
-### Comandos Make Disponíveis
+Em outro terminal, execute `make dev-frontend`. Para desenvolver apenas o frontend usando o Compose, deixe-o na porta 5173 e execute o Vite em outra porta.
 
 ```bash
-make help           # Mostra todos os comandos disponíveis
-make build          # Constrói as imagens Docker
-make up             # Inicia todos os serviços
-make down           # Para todos os serviços
-make restart        # Reinicia todos os serviços
-make logs           # Mostra logs de todos os serviços
-make logs-backend   # Mostra logs apenas do backend
-make logs-frontend  # Mostra logs apenas do frontend
-make clean          # Remove containers, volumes e imagens
-make rebuild        # Reconstrói tudo do zero
-make status         # Mostra status dos containers
+API_PROXY_TARGET=http://127.0.0.1:5173 npm --prefix med-storage-front-v2 run dev -- --port 5174
 ```
 
-Após iniciar, a aplicação estará disponível em:
+## Documentação da API
 
-- **Frontend**: <http://localhost:5173>
-- **Backend**: <http://localhost:3000>
-- **MongoDB**: localhost:27017
+Acesse o Swagger UI em [`/api/docs`](http://localhost:5173/api/docs) com o Compose em execução. O JSON OpenAPI está disponível em `/api/docs-json`. Veja o [guia do backend](med-storage-back-v2/README.md#documentação-da-api) para autenticar no Swagger e executar os testes unitários.
 
-## 💻 Desenvolvimento Local
-
-### Pré-requisitos
-
-- Node.js 18+
-- MongoDB
-- npm ou yarn
-
-### Backend
+## Verificações
 
 ```bash
-cd med-storage-back-v2
-npm install
-
-# Configurar .env
-cp .env.example .env
-
-# Iniciar em modo desenvolvimento
-npm run start:dev
+npm --prefix med-storage-back-v2 run lint
+npm --prefix med-storage-back-v2 test
+npm --prefix med-storage-back-v2 run build
+npm --prefix med-storage-front-v2 run lint
+npm --prefix med-storage-front-v2 run build
+bash docker/test-integration.sh
 ```
 
-### Frontend
-
-```bash
-cd med-storage-front-v2
-npm install
-
-# Iniciar em modo desenvolvimento
-npm run dev
-```
-
-Consulte os READMEs individuais de cada projeto para instruções detalhadas:
-
-- [README Backend](./med-storage-back-v2/README.md)
-- [README Frontend](./med-storage-front-v2/README.md)
-
-## 🔐 Funcionalidades
-
-### Autenticação e Autorização
-
-- Login com JWT
-- Diferentes níveis de permissão (Admin, Gerente, Usuário)
-- Proteção de rotas baseada em roles
-
-### Gerenciamento
-
-- **Usuários**: CRUD completo com diferentes papéis
-- **Solicitações**: Criação e gerenciamento de solicitações
-- **Tipos de Exames**: Cadastro de tipos de exames médicos
-- **Tipos de Imagens**: Cadastro de tipos de imagens médicas
-- **Bancos de Dados**: Gerenciamento de bancos de dados médicos
-
-### Interface
-
-- Design responsivo
-- Notificações toast
-- Validação de formulários
-- Paginação de dados
-- Modais de confirmação
-
-## 🗂️ Variáveis de Ambiente
-
-### Backend (.env)
-
-```env
-MONGO_URL=mongodb://mongodb:27017/medstorage
-SECRET_KEY=sua_chave_secreta_super_segura
-ACCESS_TOKEN_EXPIRATION=3600
-PORT=3000
-```
-
-### Frontend
-
-As configurações da API são definidas nos arquivos helpers (`src/helpers/api.ts` e `src/helpers/auth.ts`)
-
-## 📝 Scripts Úteis
-
-### Docker
-
-```bash
-# Build das imagens
-docker-compose build
-
-# Iniciar serviços
-docker-compose up -d
-
-# Ver logs
-docker-compose logs -f [service_name]
-
-# Parar serviços
-docker-compose down
-
-# Limpar volumes
-docker-compose down -v
-```
-
-### Backend
-
-```bash
-npm run start:dev    # Desenvolvimento
-npm run build        # Build
-npm run test         # Testes
-npm run lint         # Linter
-```
-
-### Frontend
-
-```bash
-npm run dev          # Desenvolvimento
-npm run build        # Build
-npm run preview      # Preview da build
-npm run type-check   # Verificação de tipos
-```
-
-## 🧪 Testes
-
-```bash
-# Backend
-cd med-storage-back-v2
-npm run test
-
-# Frontend
-cd med-storage-front-v2
-npm run test
-```
-
-## 📚 Documentação Adicional
-
-- [Documentação do NestJS](https://docs.nestjs.com/)
-- [Documentação do Vue 3](https://vuejs.org/)
-- [Documentação do MongoDB](https://docs.mongodb.com/)
-
-## 🤝 Contribuindo
-
-1. Fork o projeto
-2. Crie uma branch para sua feature (`git checkout -b feature/AmazingFeature`)
-3. Commit suas mudanças (`git commit -m 'Add some AmazingFeature'`)
-4. Push para a branch (`git push origin feature/AmazingFeature`)
-5. Abra um Pull Request
-
-## 📄 Licença
-
-Este projeto está sob a licença UNLICENSED - veja os arquivos package.json para detalhes.
-
-## 👨‍💻 Desenvolvedor
-
-**Matheus Santos Silva**
-
-- GitHub: [@matheusssilva991](https://github.com/matheusssilva991)
-
-## 📞 Suporte
-
-Para suporte, abra uma issue no repositório do projeto.
-
----
-
-⭐ Se este projeto foi útil para você, considere dar uma estrela no repositório!
+A suíte integrada usa um Compose descartável na porta local 5191. É possível escolher outra porta pelo ambiente `MEDSTORAGE_TEST_PORT`. O script cria credenciais de teste, exercita a API publicada e confirma que o usuário de teste continua disponível após o rebuild.

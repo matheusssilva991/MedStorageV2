@@ -42,12 +42,13 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
+import type { ImageType } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
 import TextAreaCompVue from '../../inputs/TextAreaComp.vue';
 import { ref, onMounted } from 'vue';
-import { getData } from '@/helpers/api';
 
 const name = ref("");
 const description = ref("");
@@ -68,12 +69,15 @@ const props = defineProps({
 });
 
 onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/image-type/${props.imageTypeId}`);
-    console.log(response);
-    name.value = response.data.name;
-    description.value = response.data.description;
-    requiredData.value = response.data.requiredData;
-    optionalData.value = response.data.optionalData;
+    try {
+        const response = await api.get<ImageType>(`/image-type/${props.imageTypeId}`);
+        name.value = response.data.name;
+        description.value = response.data.description;
+        requiredData.value = response.data.requiredData.join(', ');
+        optionalData.value = response.data.optionalData?.join(', ') ?? '';
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 const emit = defineEmits(["close"]);

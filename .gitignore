@@ -12,9 +12,11 @@ pnpm-debug.log*
 
 # Build
 dist/
+dist-test/
 dist-ssr/
 build/
 *.local
+*.tsbuildinfo
 
 # IDE
 .vscode/

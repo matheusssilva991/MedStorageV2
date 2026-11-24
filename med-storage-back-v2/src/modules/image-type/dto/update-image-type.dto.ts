@@ -1,4 +1,6 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { PartialType } from '@nestjs/swagger';
 import { CreateImageTypeDto } from './create-image-type.dto';
 
-export class UpdateImageTypeDto extends PartialType(CreateImageTypeDto) {}
+export class UpdateImageTypeDto extends PartialType(CreateImageTypeDto, {
+  skipNullProperties: false,
+}) {}

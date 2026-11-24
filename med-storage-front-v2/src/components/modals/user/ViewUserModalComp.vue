@@ -52,11 +52,12 @@
 </template>
 
 <script setup lang="ts">
+import { api, reportApiError } from '@/helpers/api';
+import type { User } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
 import { ref, onMounted } from 'vue';
-import { getData } from '@/helpers/api';
 
 const name = ref("");
 const email = ref("");
@@ -84,15 +85,19 @@ const close = () => {
 };
 
 onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/user/${props.userId}`);
-    const user = response.data;
-    name.value = user.name;
-    email.value = user.email;
-    institution.value = user.institution;
-    country.value = user.country;
-    city.value = user.city;
-    lattes.value = user.lattes;
-    role.value = user.role === "admin" ? "Administrador" : "Pesquisador";
+    try {
+        const response = await api.get<User>(`/user/${props.userId}`);
+        const user = response.data;
+        name.value = user.name;
+        email.value = user.email;
+        institution.value = user.institution;
+        country.value = user.country;
+        city.value = user.city ?? '';
+        lattes.value = user.lattes ?? '';
+        role.value = user.role === "admin" ? "Administrador" : "Pesquisador";
+    } catch (error) {
+        reportApiError(error);
+    }
 });
 
 </script>

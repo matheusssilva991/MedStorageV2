@@ -1,80 +1,28 @@
 import axios from 'axios';
-import { checkToken } from './auth';
 import { toastError } from './toast-messages';
 
-/**
- * Helper para realizar requisições GET autenticadas
- *
- * @param url - URL do endpoint da API
- * @returns Objeto contendo os dados da resposta e informações do usuário
- */
-export async function getData (url: string) {
-  // Recupera o token de autenticação do localStorage
-  const token = localStorage.getItem('token');
-	const response: any = {}
+export const api = axios.create({ baseURL: '/api', timeout: 15_000 });
 
-  // Valida o token e obtém informações do usuário
-  response['user'] = await checkToken(token)
+api.interceptors.request.use((request) => {
+    const token = localStorage.getItem('token');
+    if (token) request.headers.set('Authorization', `Bearer ${token}`);
+    return request;
+});
 
-	try {
-		// Realiza a requisição GET com o token no header
-		const { data } = await axios.get(url, {
-			headers: {
-				Authorization: `Bearer ${token}`
-			}
-		});
+export function reportApiError(error: unknown) {
+    if (axios.isCancel(error)) return;
 
-    response['data'] = data;
-		return response;
-	} catch (error: any) {
-		// Exibe mensagens de erro para o usuário
-		const messages = error.response.data.message;
+    if (!axios.isAxiosError<{ message?: unknown }>(error) || !error.response) {
+        toastError('Não foi possível comunicar com a API. Tente novamente.');
+        return;
+    }
 
-		if (Array.isArray(messages)) {
-			for (let message of messages) {
-				toastError(message);
-			}
-		} else {
-			toastError(messages);
-		}
-	}
-}
-
-/**
- * Helper para realizar requisições PATCH autenticadas (atualização parcial)
- *
- * @param url - URL do endpoint da API
- * @param data - Dados a serem atualizados
- * @returns Objeto contendo os dados da resposta e informações do usuário
- */
-export async function updateData(url: string, data: any) {
-	// Recupera o token de autenticação do localStorage
-	const token = localStorage.getItem('token');
-	const response: any = {}
-
-	// Valida o token e obtém informações do usuário
-	response['user'] = await checkToken(token)
-
-	try {
-		// Realiza a requisição PATCH com os dados e token
-		const { data: responseData } = await axios.patch(url, data, {
-			headers: {
-				Authorization: `Bearer ${token}`
-			}
-		});
-
-		response['data'] = responseData;
-		return response;
-	} catch (error: any) {
-		// Exibe mensagens de erro para o usuário
-		const messages = error.response.data.message;
-
-		if (Array.isArray(messages)) {
-			for (let message of messages) {
-				toastError(message);
-			}
-		} else {
-			toastError(messages);
-		}
-	}
+    const message = error.response.data?.message;
+    if (typeof message === 'string') {
+        toastError(message);
+    } else if (Array.isArray(message) && message.every((item) => typeof item === 'string')) {
+        toastError(message.join(' '));
+    } else {
+        toastError('A API não conseguiu concluir a operação.');
+    }
 }

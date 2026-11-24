@@ -27,7 +27,7 @@ const close = () => {
 	emit("close");
 };
 
-const props = defineProps({
+defineProps({
     open: {
         type: Boolean,
         required: true

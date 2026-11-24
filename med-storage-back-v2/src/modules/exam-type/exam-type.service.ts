@@ -5,7 +5,9 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { DatabaseService } from '../database/database.service';
+import { matchDatabaseReferences } from '../database/database-references';
+import { Database } from '../database/schema/database.entity';
+import { listOptions, literalSearch } from '../../list-query';
 import { CreateExamTypeDto } from './dto/create-exam-type.dto';
 import { ExamTypeFilterDto } from './dto/exam-type.filter.dto';
 import { UpdateExamTypeDto } from './dto/update-exam-type.dto';
@@ -15,7 +17,7 @@ import { ExamType } from './schema/exam-type.entity';
 export class ExamTypeService {
   constructor(
     @InjectModel('examType') private examTypeModel: Model<ExamType>,
-    private readonly databaseService: DatabaseService,
+    @InjectModel('database') private readonly databaseModel: Model<Database>,
   ) {}
 
   async create(data: CreateExamTypeDto) {
@@ -31,27 +33,13 @@ export class ExamTypeService {
   }
 
   async findAllWithFilter(query: ExamTypeFilterDto) {
-    const { name, page, limit, sort } = query;
-
-    const filter = {
-      ...(name && { name: { $regex: name, $options: 'i' } }),
-    };
-
-    // Paginação
-    const defaultLimit = limit || 10;
-    const skip = page ? (page - 1) * defaultLimit : 0;
-
-    // Ordenação
-    let sortObject: string;
-    try {
-      sortObject = JSON.parse(sort);
-    } catch (error) {
-      sortObject = sort || 'name';
-    }
-
-    return await this.examTypeModel
-      .find({ ...filter }, {}, { skip, limit })
-      .sort(sortObject)
+    const filter = query.name ? { name: literalSearch(query.name) } : {};
+    return this.examTypeModel
+      .find(
+        filter,
+        null,
+        listOptions(query, 'name', ['name', 'createdAt', 'updatedAt']),
+      )
       .exec();
   }
 
@@ -65,45 +53,33 @@ export class ExamTypeService {
     return examType;
   }
 
-  async findByName(name: string) {
-    // Use uma expressão regular case-insensitive para a consulta
-    const examType = await this.examTypeModel
-      .findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } })
-      .exec();
-
-    if (!examType) {
-      throw new NotFoundException('Tipo de exame não encontrado.');
-    }
-
-    return examType;
-  }
-
   async update(id: Types.ObjectId, data: UpdateExamTypeDto) {
     const examType = await this.findOne(id);
 
-    if (examType.name !== data.name) {
+    if (data.name !== undefined && examType.name !== data.name) {
       // verifica se o tipo de exame já existe
       await this.examTypeAlreadyExists(data.name);
     }
 
     return await this.examTypeModel
-      .findByIdAndUpdate(id, { $set: data }, { new: true })
+      .findByIdAndUpdate(
+        id,
+        { $set: data },
+        { returnDocument: 'after', runValidators: true },
+      )
       .exec();
   }
 
   async remove(id: Types.ObjectId) {
-    let examType = await this.findOne(id);
-    const databases = await this.databaseService.findAllWithFilter({
-      examType: examType.name,
-    } as any);
-
-    if (databases.length) {
+    if (
+      await this.databaseModel.exists(matchDatabaseReferences('examType', [id]))
+    ) {
       throw new BadRequestException(
         'Não é possível excluir um tipo de exame que está sendo utilizado.',
       );
     }
 
-    examType = await this.examTypeModel.findByIdAndDelete(id).exec();
+    const examType = await this.examTypeModel.findByIdAndDelete(id).exec();
 
     if (!examType) {
       throw new NotFoundException('Tipo de exame não encontrado.');
@@ -114,7 +90,7 @@ export class ExamTypeService {
 
   async examTypeAlreadyExists(name: string) {
     const examType = await this.examTypeModel.exists({
-      name: { $regex: new RegExp(`^${name}$`) },
+      name,
     });
 
     if (examType) {

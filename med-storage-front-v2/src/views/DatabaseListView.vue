@@ -3,7 +3,7 @@
         <template #box-content>
             <BoxComp title="Bancos de imagens" class="container">
                 <template #button>
-                    <ButtonComp v-if="user.role === 'admin'" btn-class="btn-primary" text="Novo"
+                    <ButtonComp v-if="user?.role === 'admin'" btn-class="btn-primary" text="Novo"
                         @click="isOpenCreateModal = !isOpenCreateModal">
                         <template #icon>
                             <font-awesome-icon icon="fa-solid fa-plus" />
@@ -32,6 +32,7 @@
                 </template>
 
                 <template #content>
+                    <p v-if="loading" role="status">Carregando…</p>
                     <table class="table" border="0">
                         <thead>
                             <tr>
@@ -45,18 +46,18 @@
                         <tbody>
                             <tr v-for="database in databases" :key="database._id">
                                 <td>{{ database.name }}</td>
-                                <td>{{ database.examType.name }}</td>
-                                <td>{{ database.imageType.name }}</td>
-                                <td>{{ database.images.length }}</td>
+                                <td>{{ database.examType?.name ?? '–' }}</td>
+                                <td>{{ database.imageType?.name ?? '–' }}</td>
+                                <td>{{ database.images?.length ?? 0 }}</td>
                                 <td class="table-actions">
                                     <button aria-label="Visualizar" @click="openViewModal(database._id)">
                                         <font-awesome-icon icon="fa-solid fa-eye" />
                                     </button>
-                                    <button v-if="user.role === 'admin'" aria-label="Editar"
+                                    <button v-if="user?.role === 'admin'" aria-label="Editar"
                                         @click="openEditModal(database._id)">
                                         <font-awesome-icon icon="fa-solid fa-pen-to-square" />
                                     </button>
-                                    <button v-if="user.role === 'admin'" aria-label="Excluir"
+                                    <button v-if="user?.role === 'admin'" aria-label="Excluir"
                                         @click="openDeleteConfirmDialog(database._id)">
                                         <font-awesome-icon icon="fa-solid fa-trash" />
                                     </button>
@@ -66,13 +67,8 @@
                     </table>
 
                     <div class="buttons-container">
-                        <ButtonComp btn-class="btn-primary" text="< Anterior" @click="page = prevPage(page)"
-                            v-if="page > 1" />
-                        <ButtonComp btn-class="btn-primary" text="Anterior" v-else :isDisabled="true" />
-
-                        <ButtonComp v-if="databases.length >= limit" btn-class="btn-primary" text="Próximo >"
-                            @click="page = nextPage(page, databases.length)" />
-                        <ButtonComp v-else btn-class="btn-primary" text="Próximo" :isDisabled="true" />
+                        <ButtonComp btn-class="btn-primary" text="Anterior" @click="previous" :isDisabled="loading || page === 1" />
+                        <ButtonComp btn-class="btn-primary" text="Próximo" @click="next" :isDisabled="loading || !hasNext" />
                     </div>
                 </template>
             </BoxComp>
@@ -104,45 +100,41 @@ import CreateDatabaseModalComp from '@/components/modals/database/CreateDatabase
 import CreateDatabaseSolicitationModalComp from '@/components/modals/database/CreateDatabaseSolicitationModalComp.vue';
 import EditDatabaseModalComp from '@/components/modals/database/EditDatabaseModalComp.vue';
 import ViewDatabaseModalComp from '@/components/modals/database/ViewDatabaseModalComp.vue';
-import { getData } from '@/helpers/api';
-import { nextPage, prevPage } from '@/helpers/pagination';
-import { toastError } from '@/helpers/toast-messages';
+import { api, reportApiError } from '@/helpers/api';
+import { usePagedList } from '@/helpers/pagination';
 import { library } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faEye, faFilter, faMagnifyingGlass, faPenToSquare, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
-import axios from 'axios';
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, ref } from 'vue';
+
+import { sessionUser as user } from '@/helpers/auth';
+import type { DatabaseSummary, ExamType } from '@/helpers/models';
 
 library.add(faPlus, faEye, faPenToSquare, faTrash, faMagnifyingGlass, faFilter, faCircleExclamation);
 
-// Variáveis reativas
-const databases: any = ref([]);
-const user: any = ref({});
 const isOpenViewModal = ref(false);
 const isOpenCreateModal = ref(false);
 const isOpenEditModal = ref(false);
 const isOpenCreateSolicitationModal = ref(false);
 const isOpenDeleteConfirmDialog = ref(false);
-const search = ref('');
-const filter = ref();
-const page = ref(1);
-const limit = ref(10);
 const databaseId = ref('');
-const optionTypes = ref();
+const search = ref('');
+const allExams = { _id: 'all', value: 'Todos os tipos de exames' };
+const optionTypes = ref([allExams]);
+const filter = ref(allExams);
+const { items: databases, page, hasNext, loading, refresh, previous, next } =
+    usePagedList<DatabaseSummary>('/databases', () => ({
+        name: search.value.trim() || undefined,
+        examType: filter.value?._id === 'all' ? undefined : filter.value?.value,
+    }));
 
-// Funções
+const openDeleteConfirmDialog = (id: string) => {
+    databaseId.value = id;
+    isOpenDeleteConfirmDialog.value = true;
+};
+
 const closeCreateModal = async () => {
     isOpenCreateModal.value = !isOpenCreateModal.value;
-    const response = await getData(`http://localhost:3000/api/databases?page=${page.value}&limit=${limit.value}`);
-    databases.value = response.data;
-
-    optionTypes.value = [{ value: 'Todos os tipos de exames', id: 0 }];
-    
-    const examTypes = databases.value.map((database: any) => database.examType.name);
-    const uniqueExamTypes = [...new Set(examTypes)];
-    
-    uniqueExamTypes.forEach((value, index) => {
-        optionTypes.value.push({ value, id: index + 1 });
-    });
+    await refresh();
 };
 
 const closeCreateSolicitationModal = () => {
@@ -167,13 +159,7 @@ const closeViewModal = () => {
 const closeEditModal = async () => {
     isOpenEditModal.value = !isOpenEditModal.value;
     databaseId.value = '';
-    const response = await getData(`http://localhost:3000/api/databases?page=${page.value}&limit=${limit.value}`);
-    databases.value = response.data;
-};
-
-const openDeleteConfirmDialog = (id: string) => {
-    isOpenDeleteConfirmDialog.value = !isOpenDeleteConfirmDialog.value;
-    databaseId.value = id;
+    await refresh();
 };
 
 const closeDeleteConfirmDialog = () => {
@@ -181,88 +167,23 @@ const closeDeleteConfirmDialog = () => {
     databaseId.value = '';
 };
 
-const deleteDatabase = async () => {
+async function deleteDatabase() {
     try {
-        const response = await axios.delete(`http://localhost:3000/api/database/${databaseId.value}`, {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-        });
-        const databasesResponse = await getData(`http://localhost:3000/api/databases?page=${page.value}&limit=${limit.value}`);
-        databases.value = databasesResponse.data;
-        isOpenDeleteConfirmDialog.value = !isOpenDeleteConfirmDialog.value;
-    } catch (error: any) {
-        const messages = error.response.data.message;
-
-        if (Array.isArray(messages)) {
-            for (let message of messages) {
-                toastError(message);
-            }
-        } else {
-            toastError(messages);
-        }
+        await api.delete(`/database/${databaseId.value}`);
+        closeDeleteConfirmDialog();
+        await refresh();
+    } catch (error) {
+        reportApiError(error);
     }
-};
+}
 
-// HOOKS
 onMounted(async () => {
-    const response = await getData(`http://localhost:3000/api/databases?page=${page.value}&limit=${limit.value}`);
-    user.value = response.user;
-    databases.value = response.data;
-    filter.value = { value: 'Todos os tipos de exames', id: 0 }
-    optionTypes.value = [{ value: 'Todos os tipos de exames', id: 0 }];
-    
-    const examTypes = databases.value.map((database: any) => database.examType.name);
-    const uniqueExamTypes = [...new Set(examTypes)];
-    
-    uniqueExamTypes.forEach((value, index) => {
-        optionTypes.value.push({ value, id: index + 1 });
-    });
-});
-
-watch([search, filter], async (newValues) => {
-    const newSearch = newValues[0] == '' ? undefined : newValues[0];
-    let newFilter = newValues[1] == '' ? undefined : newValues[1];
-
-    if (newFilter.value === 'Todos os tipos de exames') {
-        newFilter = undefined;
-    } else {
-        newFilter = newFilter.value;
+    try {
+        const { data } = await api.get<ExamType[]>('/exam-types');
+        optionTypes.value = [allExams, ...data.map(({ _id, name }) => ({ _id, value: name }))];
+    } catch (error) {
+        reportApiError(error);
     }
-
-    if (newSearch && newFilter) {
-        const response = await getData(`http://localhost:3000/api/databases?name=${newSearch}
-		&examType=${newFilter}&page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        databases.value = response.data;
-    } else if (newFilter) {
-        const response = await getData(`http://localhost:3000/api/databases?examType=${newFilter}&
-		page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        databases.value = response.data;
-        search.value = '';
-    } else if (newSearch) {
-        const response = await getData(`http://localhost:3000/api/databases?name=${newSearch}&
-		page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        databases.value = response.data;
-        filter.value = '';
-    } else {
-        const response = await getData(`http://localhost:3000/api/databases?
-		page=${page.value}&limit=${limit.value}`);
-        user.value = response.user;
-        databases.value = response.data;
-    }
-
-    page.value = 1;
-    return;
-});
-
-watch(page, async (newPage) => {
-    const response = await getData(`http://localhost:3000/api/databases?page=${newPage}&limit=${limit.value}
-	&name=${search.value}&examType=${filter.value}`);
-    user.value = response.user;
-    databases.value = response.data;
 });
 
 </script>

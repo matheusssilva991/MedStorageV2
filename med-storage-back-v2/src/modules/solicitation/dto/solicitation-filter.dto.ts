@@ -1,29 +1,26 @@
-import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsPositive, IsString } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { SolicitationStatus } from '../../../enum/solicitationStatus.enum';
+import { SolicitationType } from '../../../enum/solicitationType.enum';
+import { ListQuery } from '../../../list-query';
 
-export class SolicitationFilterDto {
-  @IsOptional({ message: 'Tipo é opcional.' })
-  type: string;
+export class SolicitationFilterDto extends ListQuery {
+  @IsOptional()
+  @IsEnum(SolicitationType)
+  @ApiPropertyOptional({ enum: SolicitationType, enumName: 'SolicitationType' })
+  type?: SolicitationType;
 
-  @IsOptional({ message: 'Nome é opcional.' })
-  name: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  @ApiPropertyOptional({ maxLength: 200 })
+  name?: string;
 
-  @IsOptional({ message: 'Status é opcional.' })
-  status: string;
-
-  @IsNumber({}, { message: 'Página deve ser um número.' })
-  @IsPositive({ message: 'Página deve ser um número positivo.' })
-  @Type(() => Number)
-  @IsOptional({ message: 'Página é opcional.' })
-  page: number;
-
-  @IsNumber({}, { message: 'Limite deve ser um número.' })
-  @IsPositive({ message: 'Limite deve ser um número positivo.' })
-  @Type(() => Number)
-  @IsOptional({ message: 'Limite é opcional.' })
-  limit: number;
-
-  @IsString({ message: 'Campo sort deve ser uma string.' })
-  @IsOptional({ message: 'Campo sort é opcional.' })
-  sort: string;
+  @IsOptional()
+  @IsEnum(SolicitationStatus)
+  @ApiPropertyOptional({
+    enum: SolicitationStatus,
+    enumName: 'SolicitationStatus',
+  })
+  status?: SolicitationStatus;
 }
