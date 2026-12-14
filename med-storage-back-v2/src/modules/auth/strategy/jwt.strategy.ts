@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { isObjectIdOrHexString } from 'mongoose';
+import { isUUID } from 'class-validator';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UserService } from '../../user/user.service';
 
@@ -18,17 +18,23 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub?: unknown; exp?: unknown }) {
+  async validate(payload: { sub?: unknown; tv?: unknown; exp?: unknown }) {
     if (
       typeof payload.sub !== 'string' ||
-      !isObjectIdOrHexString(payload.sub) ||
+      !isUUID(payload.sub) ||
+      typeof payload.tv !== 'number' ||
+      !Number.isInteger(payload.tv) ||
       typeof payload.exp !== 'number'
     ) {
       throw new UnauthorizedException();
     }
 
     const user = await this.userService.findSessionUser(payload.sub);
-    if (!user) throw new UnauthorizedException();
-    return user;
+    if (!user || user.tokenVersion !== payload.tv) {
+      throw new UnauthorizedException();
+    }
+
+    const { tokenVersion: _tokenVersion, ...sessionUser } = user;
+    return sessionUser;
   }
 }
