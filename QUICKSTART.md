@@ -2,7 +2,7 @@
 
 ## 1. Configure o ambiente
 
-Instale o Docker com o plugin Compose. Na raiz do projeto, copie o modelo de variáveis e preencha `SECRET_KEY`, `MONGO_ROOT_PASSWORD` e `MONGO_APP_PASSWORD` com três valores distintos. A senha da API usa somente caracteres seguros em URI. O comando abaixo gera um valor compatível para cada variável.
+Instale o Docker com o plugin Compose. Na raiz do projeto, copie o arquivo modelo e preencha `SECRET_KEY` e `POSTGRES_PASSWORD` com dois valores distintos e fortes.
 
 ```bash
 cp .env.example .env
@@ -10,11 +10,9 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-Se o projeto já tem dados em um volume da versão anterior, siga primeiro o [procedimento de migração](README.md#migrar-um-volume-do-compose-anterior).
-
 ## 2. Suba os serviços
 
-O Compose inicia o MongoDB, configura o replica set e cria um usuário com acesso de leitura e escrita à base da aplicação. O frontend fica disponível na porta definida em `FRONTEND_PORT`, com `5173` como padrão.
+O Docker Compose inicia o PostgreSQL 17, aplica automaticamente as migrations do Prisma ao iniciar o backend e serve o frontend na porta definida em `FRONTEND_PORT` (`5173` por padrão).
 
 ```bash
 docker compose up -d --build --wait
@@ -22,23 +20,30 @@ docker compose ps
 curl --fail http://localhost:5173/api/health
 ```
 
-O healthcheck deve responder com `"status":"ok"`. Acesse [http://localhost:5173](http://localhost:5173).
+O healthcheck deve responder com `"status":"ok"` e `"database":"up"`. Acesse [http://localhost:5173](http://localhost:5173).
 
 ## 3. Crie o primeiro administrador
 
-Crie um arquivo JSON com permissão `600` contendo `name`, `email`, `password`, `institution` e `country`. Os campos `city` e `lattes` são opcionais. Escolha uma senha forte e envie o arquivo pela entrada padrão para manter a senha fora dos argumentos do processo.
+Crie um arquivo JSON com permissão `600` contendo `name`, `email`, `password`, `institution` e `country` (`city` e `lattes` são opcionais). Use uma senha forte (mínimo 8 caracteres com maiúscula, minúscula, número e símbolo) e envie pela entrada padrão:
 
 ```bash
 docker compose exec -T backend npm run provision:admin < /caminho/para/administrador.json
 ```
 
-Em caso de sucesso, o comando mostra `Administrador inicial provisionado.`. A partir daí, o administrador já pode entrar pela interface e aprovar as solicitações de novos pesquisadores.
+Em caso de sucesso, o comando exibe `Administrador inicial provisionado.`.
 
-## 4. Atualize a aplicação
-
-Use `make rebuild` para reconstruir as imagens preservando os dados. `make clean` remove os containers e as redes do projeto. `make reset-data` também apaga os volumes do MongoDB.
+## 4. Operação e atualização
 
 ```bash
-make rebuild
-docker compose ps
+# Reconstruir imagens preservando banco e imagens médicas enviadas
+docker compose up -d --build
+
+# Acompanhar logs
+docker compose logs -f backend frontend
+
+# Parar serviços mantendo volumes
+docker compose down
+
+# Remover containers e apagar volumes (PostgreSQL e uploads)
+docker compose down --volumes
 ```
