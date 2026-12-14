@@ -1,192 +1,161 @@
 <template>
-    <button :class="buttonClass" :type="btnType" :disabled="isDisabled" 
-    >
-        <div class="icon-container">
-            <slot name="icon"></slot>
-        </div>
-        {{ text }}
-    </button>
+  <button :class="buttonClasses" :type="btnType" :disabled="isDisabled">
+    <span v-if="$slots.icon" class="icon-container">
+      <slot name="icon"></slot>
+    </span>
+    <span>{{ text }}</span>
+  </button>
 </template>
 
 <script setup lang="ts">
-import type { PropType, ButtonHTMLAttributes } from 'vue';
-import { ref } from 'vue';
+import type { ButtonHTMLAttributes, PropType } from 'vue';
+import { computed } from 'vue';
 
 const props = defineProps({
-    text: {
-        type: String,
-        required: true
-    },
-    btnClass: {
-        type: String,
-        default: 'btn-primary',
-        validator: (value: string) => {
-            return [
-                'btn-primary',
-                'btn-outline-primary',
-                'btn-secondary',
-                'btn-outline-secondary',
-                'btn-danger',
-                'btn-outline-danger'
-            ].includes(value)
-        }
-    },
-    btnType: {
-        type: String as PropType<ButtonHTMLAttributes['type']>,
-        default: 'button',
-        validator: (value: string) => {
-            return [
-                'button',
-                'submit',
-                'reset',
-                undefined
-            ].includes(value)
-        }
-    },
-    isDisabled: {
-        type: Boolean,
-        default: false
-    }
+  text: {
+    type: String,
+    required: true,
+  },
+  btnClass: {
+    type: String,
+    default: 'btn-primary',
+    validator: (value: string) =>
+      [
+        'btn-primary',
+        'btn-outline-primary',
+        'btn-secondary',
+        'btn-outline-secondary',
+        'btn-danger',
+        'btn-outline-danger',
+      ].includes(value),
+  },
+  btnType: {
+    type: String as PropType<ButtonHTMLAttributes['type']>,
+    default: 'button',
+    validator: (value: string | undefined) =>
+      ['button', 'submit', 'reset', undefined].includes(value),
+  },
+  isDisabled: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-const buttonClass = ref(props.btnClass);
-buttonClass.value = props.isDisabled ? buttonClass.value + ` disabled` : buttonClass.value;
-
+const buttonClasses = computed(() => [
+  props.btnClass,
+  { disabled: props.isDisabled },
+]);
 </script>
 
 <style scoped>
-
 button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    border-radius: var(--border-radius);
-    padding: 0.22rem 0.7rem;
-    cursor: pointer;
-    min-width: fit-content;
-    gap: 0.3rem;
-    font-size: 1rem;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--border-radius);
+  padding: 0.5rem 1rem;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  cursor: pointer;
+  min-width: fit-content;
+  gap: 0.45rem;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
 }
 
-button:active {
-    transform: scale(0.98);
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.icon-container {
+  display: inline-flex;
+  align-items: center;
 }
 
 .icon-container:deep(*) {
-    font-size: 1rem;
+  font-size: 0.95em;
 }
 
-button.disabled {
-    cursor: not-allowed;
-    opacity: 0.3;
-    background-color: var(--color-background-btn-disabled);
-    content: #ffff;
+button.disabled,
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  background-color: var(--color-background-btn-disabled);
+  border-color: var(--color-background-btn-disabled);
+  color: #ffffff;
 }
 
-button.disabled:active {
-    transform: scale(1);
-}
-
-button.disabled:hover {
-    background-color: var(--color-background-btn-disabled);
-}
-
-@media only screen and (max-width: 1024px) {
-    button {
-        font-size: 0.9rem;
-        padding: 0.2rem 0.6rem;
-    }
-
-    .icon-container:deep(*) {
-        font-size: 0.9rem;
-    }
-}
-
-@media only screen and (max-width: 768px) {
-    button {
-        font-size: 0.8rem;
-        padding: 0.2rem 0.5rem;
-    }
-
-    .icon-container:deep(*) {
-        font-size: 0.8rem;
-    }
-}
-
-/* Primary */
 .btn-primary {
-    border: 0.5px solid var(--color-border-btn-primary);
-    background-color: var(--color-background-btn-primary);
-    color: var(--color-text-btn-primary);
+  border: 1px solid var(--color-border-btn-primary);
+  background-color: var(--color-background-btn-primary);
+  color: var(--color-text-btn-primary);
 }
 
-.btn-primary:hover {
-    border: 0.5px solid var(--color-border-btn-primary-hover);
-    background-color: var(--color-background-btn-primary-hover);
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--color-border-btn-primary-hover);
+  background-color: var(--color-background-btn-primary-hover);
 }
 
 .btn-outline-primary {
-    border: 0.5px solid var(--color-background-btn-primary);
-    background-color: var(--color-text-btn-primary);
-    color: var(--color-background-btn-primary);
+  border: 1px solid var(--color-background-btn-primary);
+  background-color: transparent;
+  color: var(--color-background-btn-primary);
 }
 
-.btn-outline-primary:hover {
-    border: 0.5px solid var(--color-background-btn-primary);
-    background-color: var(--color-background-btn-primary);
-    color: var(--color-text-btn-primary);
+.btn-outline-primary:hover:not(:disabled) {
+  background-color: var(--color-primary-soft);
+  border-color: var(--color-background-btn-primary-hover);
+  color: var(--color-background-btn-primary-hover);
 }
-/* Fim Primary */
 
-/* Secondary */
 .btn-secondary {
-    border: 0.5px solid var(--color-border-btn-secondary);
-    background-color: var(--color-background-btn-secondary);
-    color: var(--color-text-btn-secondary);
+  border: 1px solid var(--color-border-btn-secondary);
+  background-color: var(--color-background-btn-secondary);
+  color: var(--color-text-btn-secondary);
 }
 
-.btn-secondary:hover {
-    border: 0.5px solid var(--color-border-btn-secondary-hover);
-    background-color: var(--color-background-btn-secondary-hover);
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--color-border-btn-secondary-hover);
+  background-color: var(--color-background-btn-secondary-hover);
 }
 
 .btn-outline-secondary {
-    border: 0.5px solid var(--color-background-btn-secondary);
-    background-color: var(--color-text-btn-secondary);
-    color: var(--color-background-btn-secondary);
+  border: 1px solid var(--color-border-input);
+  background-color: #ffffff;
+  color: var(--color-text-body);
 }
 
-.btn-outline-secondary:hover {
-    border: 0.5px solid var(--color-background-btn-secondary);
-    background-color: var(--color-background-btn-secondary);
-    color: var(--color-text-btn-secondary);
+.btn-outline-secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-background-btn-secondary);
 }
-/* Fim Secondary */
 
-/* Danger */
 .btn-danger {
-    border: 0.5px solid var(--color-border-btn-danger);
-    background-color: var(--color-background-btn-danger);
-    color: var(--color-text-btn-danger);
+  border: 1px solid var(--color-border-btn-danger);
+  background-color: var(--color-background-btn-danger);
+  color: var(--color-text-btn-danger);
 }
 
-.btn-danger:hover {
-    border: 0.5px solid var(--color-border-btn-danger-hover);
-    background-color: var(--color-background-btn-danger-hover);
+.btn-danger:hover:not(:disabled) {
+  border-color: var(--color-border-btn-danger-hover);
+  background-color: var(--color-background-btn-danger-hover);
 }
 
 .btn-outline-danger {
-    border: 0.5px solid var(--color-background-btn-danger);
-    background-color: var(--color-text-btn-danger);
-    color: var(--color-background-btn-danger);
+  border: 1px solid var(--color-background-btn-danger);
+  background-color: transparent;
+  color: var(--color-background-btn-danger);
 }
 
-.btn-outline-danger:hover {
-    border: 0.5px solid var(--color-background-btn-danger);
-    background-color: var(--color-background-btn-danger);
-    color: var(--color-text-btn-danger);
+.btn-outline-danger:hover:not(:disabled) {
+  background-color: var(--color-background-btn-danger);
+  color: var(--color-text-btn-danger);
 }
-/* Fim Danger */
-
 </style>

@@ -1,58 +1,50 @@
 <template>
-    <div class="container">
-        <SideNavComp class="nav-side" />
-        <div class="box">
-            <slot name="box-content"></slot>
-        </div>
-    </div>
+  <div class="workspace-shell">
+    <SideNavComp class="nav-side" />
+    <main class="workspace-main">
+      <slot name="box-content"></slot>
+    </main>
+  </div>
 </template>
 
 <script setup lang="ts">
 import SideNavComp from '@/components/NavSideComp.vue';
-
 </script>
 
 <style scoped>
-.container {
-    margin-top: 2.5rem;
-    display: flex;
-    justify-content: space-evenly;
-    width: 100%;
-    gap: 1rem;
+.workspace-shell {
+  max-width: 1400px;
+  margin: 1.75rem auto 2.5rem;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  width: 100%;
 }
 
 .nav-side {
-    width: 20%;
+  width: 248px;
+  flex-shrink: 0;
 }
 
-.box {
-    width: 75%;
+.workspace-main {
+  flex: 1;
+  min-width: 0;
 }
 
-@media screen and (max-width: 1024px) {
-    .box {
-        width: 68%;
-    }
+@media screen and (max-width: 960px) {
+  .workspace-shell {
+    flex-direction: column;
+    padding: 0 1rem;
+    margin-top: 1.25rem;
+  }
 
-}
+  .nav-side {
+    width: 100%;
+  }
 
-@media screen and (max-width: 768px) {
-    .container {
-        flex-direction: column;
-        flex-wrap: wrap;
-        justify-content: center;
-        align-items: center;
-        width: 93%;
-        margin: 2.5rem auto;
-
-    }
-
-    .nav-side {
-        width: 100%;
-    }
-
-    .box {
-        width: 100%;
-    }
+  .workspace-main {
+    width: 100%;
+  }
 }
 </style>

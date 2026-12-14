@@ -1,246 +1,135 @@
 <template>
-    <button :class="btnClass" :type="btnType" @click="() => active = !active">
-        <div class="icon-container">
-            <slot name="icon"></slot>
-        </div>
-        {{ text }}
-        <div class="icon-container">
-            <font-awesome-icon icon="fa-solid fa-caret-down" />
-        </div>
+  <div ref="containerRef" class="dropdown-wrapper">
+    <button
+      :class="btnClass"
+      :type="btnType"
+      :aria-expanded="active"
+      @click="active = !active"
+    >
+      <span v-if="$slots.icon" class="icon-container">
+        <slot name="icon"></slot>
+      </span>
+      <span>{{ text }}</span>
+      <span class="icon-container caret">
+        <font-awesome-icon icon="fa-solid fa-caret-down" />
+      </span>
     </button>
-    <ul class="dropdown" v-if="active">
-        <slot name="dropdownItens"></slot>
+    <ul v-if="active" class="dropdown" @click="active = false">
+      <slot name="dropdownItens"></slot>
     </ul>
+  </div>
 </template>
 
 <script setup lang="ts">
-import type { PropType, ButtonHTMLAttributes } from 'vue';
+import type { ButtonHTMLAttributes, PropType } from 'vue';
 import { library } from '@fortawesome/fontawesome-svg-core';
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons';
-import { ref } from 'vue';
-
-const active = ref(false);
+import { onMounted, onUnmounted, ref } from 'vue';
 
 library.add(faCaretDown);
 
+const active = ref(false);
+const containerRef = ref<HTMLElement>();
+
 defineProps({
-    text: {
-        type: String,
-        required: true
-    },
-    btnClass: {
-        type: String,
-        default: 'btn-primary',
-        validator: (value: string) => {
-            return [
-                'btn-primary',
-                'btn-outline-primary',
-                'btn-secondary',
-                'btn-outline-secondary',
-                'btn-danger',
-                'btn-outline-danger'
-            ].includes(value)
-        }
-    },
-    btnType: {
-        type: String as PropType<ButtonHTMLAttributes['type']>,
-        default: 'button',
-        validator: (value: string) => {
-            return [
-                'button',
-                'submit',
-                'reset',
-                undefined
-            ].includes(value)
-        }
-    }
+  text: {
+    type: String,
+    required: true,
+  },
+  btnClass: {
+    type: String,
+    default: 'btn-primary',
+  },
+  btnType: {
+    type: String as PropType<ButtonHTMLAttributes['type']>,
+    default: 'button',
+  },
 });
 
+function handleOutsideClick(event: MouseEvent) {
+  if (
+    active.value &&
+    containerRef.value &&
+    !containerRef.value.contains(event.target as Node)
+  ) {
+    active.value = false;
+  }
+}
+
+onMounted(() => document.addEventListener('click', handleOutsideClick));
+onUnmounted(() => document.removeEventListener('click', handleOutsideClick));
 </script>
 
 <style scoped>
-
-.dropdown {
-    color: var(--color-text);
-    background-color: var(--color-background-header);
-    position: absolute;
-    margin-top: 0.3rem;
-    border-radius: var(--border-radius);
-    box-shadow: rgba(0, 0, 0, 0.16) 0px 3px 6px;
-    z-index: 1;
-    border: 1px solid var(--color-dropdown-border);
+.dropdown-wrapper {
+  position: relative;
 }
-
-ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-
-.dropdown:deep(li) {
-    padding: 0.2rem 0.7rem;
-    cursor: pointer;
-    font-size: 1rem;
-}
-
-.dropdown:deep(*) {
-    font-size: 1rem;
-    padding: 0.2rem 0.7rem;
-}
-
-.dropdown:deep(li:hover) {
-    background-color: var(--color-heading);
-    color: var(--color-background-header);
-}
-
-.dropdown:deep(a) {
-    text-decoration: none;
-    color: var(--color-text);
-}
-
-.dropdown:deep(a:hover) {
-    text-decoration: none;
-    color: var(--color-background-header);
-}
-
-.dropdown:deep(a:active) {
-    text-decoration: none;
-    color: var(--color-background-header);
-}
-
-.icon-container:deep(*) {
-    font-size: 1.1rem;
-}
-
 
 button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    border-radius: var(--border-radius);
-    padding: 0.22rem 0.7rem;
-    cursor: pointer;
-    min-width: fit-content;
-    gap: 0.3rem;
-    font-size: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--border-radius);
+  padding: 0.45rem 0.9rem;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  min-width: fit-content;
+  gap: 0.5rem;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
-@media only screen and (max-width: 1024px) {
-    button {
-        font-size: 1rem;
-        padding: 0.2rem 0.6rem;
-    }
-
-    .icon-container:deep(*) {
-        font-size: 1rem;
-    }
-
-    .dropdown:deep(li) {
-        font-size: 0.9em;
-        padding: 0.2rem 0.6rem;
-    }
-
-    .dropdown:deep(*) {
-        font-size: 0.9rem;
-        padding: 0.1rem 0.6rem;
-    }
-}
-
-@media only screen and (max-width: 768px) {
-    button {
-        font-size: 0.9rem;
-        padding: 0.2rem 0.5rem;
-    }
-
-    .icon-container:deep(*) {
-        font-size: 0.9rem;
-    }
-
-    .dropdown:deep(li) {
-        font-size: 0.8rem;
-        padding: 0.2rem 0.5rem;
-    }
-
-    .dropdown:deep(*) {
-        font-size: 0.8rem;
-        padding: 0.1rem 0.5rem;
-    }
-}
-
-/* Primary */
 .btn-primary {
-    border: 0.5px solid var(--color-border-btn-primary);
-    background-color: var(--color-background-btn-primary);
-    color: var(--color-text-btn-primary);
+  border: 1px solid var(--color-border-surface);
+  background-color: var(--color-surface-subtle);
+  color: var(--color-heading);
 }
 
 .btn-primary:hover {
-    border: 0.5px solid var(--color-border-btn-primary-hover);
-    background-color: var(--color-background-btn-primary-hover);
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
-.btn-outline-primary {
-    border: 0.5px solid var(--color-background-btn-primary);
-    background-color: var(--color-text-btn-primary);
-    color: var(--color-background-btn-primary);
+.icon-container {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-primary);
 }
 
-.btn-outline-primary:hover {
-    border: 0.5px solid var(--color-background-btn-primary);
-    background-color: var(--color-background-btn-primary);
-    color: var(--color-text-btn-primary);
-}
-/* Fim Primary */
-
-/* Secondary */
-.btn-secondary {
-    border: 0.5px solid var(--color-border-btn-secondary);
-    background-color: var(--color-background-btn-secondary);
-    color: var(--color-text-btn-secondary);
+.caret {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
 }
 
-.btn-secondary:hover {
-    border: 0.5px solid var(--color-border-btn-secondary-hover);
-    background-color: var(--color-background-btn-secondary-hover);
+.dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  min-width: 190px;
+  background-color: var(--color-background-box);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+  border: 1px solid var(--color-dropdown-border);
+  padding: 0.35rem;
+  list-style: none;
+  margin: 0;
 }
 
-.btn-outline-secondary {
-    border: 0.5px solid var(--color-background-btn-secondary);
-    background-color: var(--color-text-btn-secondary);
-    color: var(--color-background-btn-secondary);
+.dropdown:deep(li) {
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.93rem;
+  font-weight: 500;
+  color: var(--color-text-body);
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.btn-outline-secondary:hover {
-    border: 0.5px solid var(--color-background-btn-secondary);
-    background-color: var(--color-background-btn-secondary);
-    color: var(--color-text-btn-secondary);
+.dropdown:deep(li:hover) {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
 }
-/* Fim Secondary */
-
-/* Danger */
-.btn-danger {
-    border: 0.5px solid var(--color-border-btn-danger);
-    background-color: var(--color-background-btn-danger);
-    color: var(--color-text-btn-danger);
-}
-
-.btn-danger:hover {
-    border: 0.5px solid var(--color-border-btn-danger-hover);
-    background-color: var(--color-background-btn-danger-hover);
-}
-
-.btn-outline-danger {
-    border: 0.5px solid var(--color-background-btn-danger);
-    background-color: var(--color-text-btn-danger);
-    color: var(--color-background-btn-danger);
-}
-
-.btn-outline-danger:hover {
-    border: 0.5px solid var(--color-background-btn-danger);
-    background-color: var(--color-background-btn-danger);
-    color: var(--color-text-btn-danger);
-}
-/* Fim Danger */
-
 </style>

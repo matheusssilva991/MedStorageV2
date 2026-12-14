@@ -1,72 +1,61 @@
 <template>
-  <header :class="{ 'header-container': true, 'header-container-clicked': isClicked }">
+  <header class="header-container">
     <div class="header">
-      <div class="header-logo">
-        <router-link to="/" v-if="!isLogged">
-          <img src="../assets/images/logo.png" alt="Logo MedStorage" width="150px" />
-        </router-link>
-        <router-link to="/dashboard" v-else>
-          <img src="../assets/images/logo.png" alt="Logo MedStorage" width="150px" />
-        </router-link>
-      </div>
-      <div
-        v-if="isSmallScreen && !isLogged"
-        class="header-login-sandwich"
-        @click="isClicked = !isClicked"
-      >
-        <font-awesome-icon icon="fa-solid fa-bars" :class="{ rotated: isClicked }" />
-      </div>
-      <form
-        v-if="((isSmallScreen && isClicked) || !isSmallScreen) && !isLogged"
-        class="header-login-form"
-        @submit.prevent="login"
-      >
-        <div class="header-login-form-inputs">
-          <InputComp
-            type="email"
-            placeholder="E-mail"
-            class="input-login"
-            v-model="email"
-            :is-required="true"
-          >
-            <template #icon>
-              <font-awesome-icon icon="fa-solid fa-user" />
-            </template>
-          </InputComp>
+      <router-link :to="isLogged ? '/dashboard' : '/'" class="brand-link">
+        <svg
+          class="brand-mark"
+          width="34"
+          height="34"
+          viewBox="0 0 36 36"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect width="36" height="36" rx="9" fill="#0F766E" />
+          <path
+            d="M18 8L27 12.5L18 17L9 12.5L18 8Z"
+            fill="#CCFBF1"
+          />
+          <path
+            d="M9 18L18 22.5L27 18"
+            stroke="#5EEAD4"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M9 23.5L18 28L27 23.5"
+            stroke="#99F6E4"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span class="brand-name">MedStorage</span>
+        <span class="brand-badge">V2</span>
+      </router-link>
 
-          <InputComp
-            type="password"
-            placeholder="Senha"
-            class="input-login"
-            v-model="password"
-            :is-required="true"
-          >
-            <template #icon>
-              <font-awesome-icon icon="fa-solid fa-key" />
-            </template>
-          </InputComp>
-        </div>
-        <div class="header-login-form-btn">
-          <ButtonComp btn-type="submit" text="Login" class="btn-login" id="login-btn">
-            <template #icon>
-              <font-awesome-icon icon="fa fa-arrow-right-to-bracket" />
-            </template>
-          </ButtonComp>
+      <nav v-if="!isLogged" class="public-nav" aria-label="Acesso público">
+        <router-link
+          to="/"
+          class="nav-link"
+          :class="{ 'nav-link-active': route.name === 'home' }"
+        >
+          Entrar
+        </router-link>
+        <router-link to="/register" class="nav-cta">
+          <font-awesome-icon icon="fa-solid fa-user-plus" />
+          <span>Solicitar acesso</span>
+        </router-link>
+      </nav>
 
-          <ButtonComp
-            @click="goToRegister"
-            text="Registrar"
-            btn-class="btn-outline-primary"
-            class="btn-login"
-            id="register-btn"
-          >
-            <template #icon>
-              <font-awesome-icon icon="fa-solid fa-user-plus" />
-            </template>
-          </ButtonComp>
-        </div>
-      </form>
-      <div v-if="user" class="logged-menu-dropdown">
+      <div v-else-if="user" class="logged-actions">
+        <span
+          class="role-pill"
+          :class="user.role === 'admin' ? 'role-admin' : 'role-user'"
+        >
+          {{ user.role === 'admin' ? 'Administrador' : 'Pesquisador' }}
+        </span>
+
         <ButtonDropdownComp :text="user.name">
           <template #icon>
             <font-awesome-icon icon="fa-solid fa-circle-user" />
@@ -79,12 +68,13 @@
               Alterar senha
             </li>
             <li @click="logout">
-              Logout
+              Sair
             </li>
           </template>
         </ButtonDropdownComp>
       </div>
     </div>
+
     <EditUserProfileModalComp
       v-if="user && isOpenEditProfileModal"
       :open="isOpenEditProfileModal"
@@ -100,175 +90,161 @@
 </template>
 
 <script setup lang="ts">
-import ButtonComp from '@/components/buttons/ButtonComp.vue';
-import InputComp from '@/components/inputs/InputComp.vue';
-import ButtonDropdownComp from './buttons/ButtonDropdownComp.vue';
+import { computed, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { library } from '@fortawesome/fontawesome-svg-core';
-import {
-  faArrowRightToBracket,
-  faUserPlus,
-  faUser,
-  faKey,
-  faBars,
-  faCircleUser,
-} from '@fortawesome/free-solid-svg-icons';
-import { useRouter } from 'vue-router';
+import { faCircleUser, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import { sessionUser as user, signOut } from '@/helpers/auth';
 import { toastSuccess } from '@/helpers/toast-messages';
-import { reportApiError } from '@/helpers/api';
-import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { loadSession, sessionUser as user, signIn, signOut } from '@/helpers/auth';
-import EditUserProfileModalComp from './modals/user/EditUserProfileModalComp.vue';
+import ButtonDropdownComp from './buttons/ButtonDropdownComp.vue';
 import ChangePasswordModalComp from './modals/user/ChangePasswordModalComp.vue';
+import EditUserProfileModalComp from './modals/user/EditUserProfileModalComp.vue';
 
-const router = useRouter();
-library.add(faArrowRightToBracket, faUserPlus, faUser, faKey, faBars, faCircleUser);
+library.add(faCircleUser, faUserPlus);
 
-const email = ref('');
-const password = ref('');
-const isSmallScreen = ref(window.innerWidth < 768);
-const isClicked = ref(false);
+const route = useRoute();
 const isLogged = computed(() => !!user.value);
 const isOpenEditProfileModal = ref(false);
 const isOpenChangePasswordModal = ref(false);
 
-async function login() {
-  try {
-    if (!(await signIn(email.value, password.value))) return;
-    password.value = '';
-    isClicked.value = false;
-    await router.push({ name: 'dashboard' });
-    toastSuccess('Login efetuado com sucesso!');
-  } catch (error) {
-    reportApiError(error);
-  }
-}
-
 async function logout() {
   await signOut();
-  email.value = '';
-  password.value = '';
   isOpenEditProfileModal.value = false;
   isOpenChangePasswordModal.value = false;
   toastSuccess('Logout efetuado com sucesso!');
 }
-
-function goToRegister() {
-  void router.push({ name: 'register' });
-}
-
-function handleResize() {
-  isSmallScreen.value = window.innerWidth < 768;
-  if (!isSmallScreen.value) isClicked.value = false;
-}
-
-onMounted(async () => {
-  window.addEventListener('resize', handleResize);
-  await router.isReady();
-  if (router.currentRoute.value.name !== 'home') return;
-  try {
-    if ((await loadSession()) && router.currentRoute.value.name === 'home') {
-      await router.replace({ name: 'dashboard' });
-    }
-  } catch (error) {
-    reportApiError(error);
-  }
-});
-
-onUnmounted(() => window.removeEventListener('resize', handleResize));
 </script>
 
 <style scoped>
 .header-container {
-  color: white;
+  position: sticky;
+  top: 0;
+  z-index: 100;
   width: 100%;
-  height: 80px;
+  height: 68px;
   background-color: var(--color-background-header);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--color-border-surface);
   display: flex;
   justify-content: center;
-  box-shadow: rgba(0, 0, 0, 0.16) 0px 3px 6px;
-  flex-wrap: wrap;
-}
-
-.header-container-clicked {
-  height: 180px;
 }
 
 .header {
-  width: 98%;
+  width: 100%;
+  max-width: 1400px;
+  padding: 0 1.5rem;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
 }
 
-.header-login-form {
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: var(--color-heading);
+}
+
+.brand-mark {
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  border-radius: 9px;
+}
+
+.brand-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-heading);
+}
+
+.brand-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+}
+
+.public-nav {
   display: flex;
   align-items: center;
-  width: 60%;
-  color: var(--color-heading);
-  justify-content: flex-end;
-  gap: 1.5rem;
+  gap: 0.75rem;
 }
 
-.header-login-form-inputs {
+.nav-link {
+  text-decoration: none;
+  color: var(--color-text-body);
+  font-weight: 600;
+  font-size: 0.94rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: var(--border-radius);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-link:hover,
+.nav-link-active {
+  color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+}
+
+.nav-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-decoration: none;
+  background-color: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: var(--border-radius);
+  transition: background-color 0.15s ease;
+}
+
+.nav-cta:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.logged-actions {
   display: flex;
-  width: 50%;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
 }
 
-.header-login-form-btn {
-  display: flex;
-  justify-content: flex-end;
-  width: fit-content;
-  gap: 0.7rem;
+.role-pill {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
 }
 
-.header-login-sandwich {
-  font-size: 1rem;
-  color: var(--color-text);
+.role-admin {
+  background-color: #FEF3C7;
+  color: #92400E;
 }
 
-.header-login-sandwich:hover {
-  cursor: pointer;
-  color: var(--color-heading);
+.role-user {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
-.input-login {
-  width: 100%;
-}
-
-.btn-login {
-  width: fit-content;
-}
-
-.rotated {
-  transform: rotate(90deg);
-}
-
-@media only screen and (max-width: 768px) {
+@media only screen and (max-width: 640px) {
   .header {
-    gap: 1rem;
-    justify-content: space-around;
-    width: 100vw;
-    flex-wrap: wrap;
+    padding: 0 1rem;
   }
 
-  .header-login-form {
-    flex-direction: column;
-    width: 70%;
-    justify-content: flex-start;
-    gap: 0.5rem;
+  .role-pill {
+    display: none;
   }
 
-  .header-login-form-inputs {
-    flex-direction: column;
-    gap: 0.5rem;
-    width: 60%;
-  }
-
-  .header-login-form-btn {
-    gap: 1rem;
-    width: 60%;
+  .nav-link {
+    display: none;
   }
 }
 </style>

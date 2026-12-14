@@ -182,15 +182,16 @@ async function register() {
 <style scoped>
 .container {
     width: 100%;
-    height: 100%;
+    min-height: calc(100vh - 68px);
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: flex-start;
+    padding: 2.25rem 1.25rem 3rem;
 }
 
 .box {
-    width: 60%;
-    margin-top: 2.5rem;
+    width: 100%;
+    max-width: 820px;
 }
 
 .form {
@@ -198,86 +199,45 @@ async function register() {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: baseline;
-    gap: 1.5rem;
+    align-items: flex-start;
+    gap: 1.2rem;
 }
 
 .input-field {
-    width: 47%;
+    width: 48%;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 0.3rem;
+    gap: 0.35rem;
+}
+
+.input-field label {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-heading);
 }
 
 .input-field-error {
-    font-size: 0.8rem;
-    color: var(--color-text-input);
+    font-size: 0.82rem;
+    color: var(--color-background-btn-danger);
     margin: 0;
-    padding-left: 1.2rem;
-    padding-top: 0.2rem;
+    padding-left: 1.1rem;
 }
 
 .button-field {
-    margin-top: 1rem;
+    margin-top: 0.75rem;
     width: 100%;
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 0.65rem;
 }
 
 .button-field button {
-    width: 5rem;
-}
-
-@media screen and (max-width: 1024px) {
-    .container-title {
-        font-size: 1.3rem;
-    }
-
-    .input-field {
-        font-size: 0.8rem;
-    }
-
-    .input-field-error {
-        font-size: 0.7rem;
-    }
-
-    .button-field button {
-        width: 4rem;
-    }
-
-    .box {
-        width: 70%;
-    }
+    width: fit-content;
 }
 
 @media screen and (max-width: 768px) {
-    .input-container {
-        flex-direction: column;
-    }
-
     .input-field {
         width: 100%;
-        gap: 0.2rem;
-    }
-
-    .button-field {
-        justify-content: center;
-    }
-
-    .button-field button {
-        width: 3.5rem;
-    }
-
-    .box {
-        width: 70%;
-    }
-}
-
-@media screen and (max-width: 600px) {
-    .box {
-        width: 70%;
     }
 }
 </style>

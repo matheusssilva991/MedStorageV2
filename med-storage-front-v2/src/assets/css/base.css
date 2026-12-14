@@ -1,52 +1,79 @@
-/* semantic color variables for this project */
+/* Design Tokens — Clinical Precision (Pesquisa Biomédica) */
 :root {
-  --color-background: #f2f2f2;
-  --color-heading: #67b181;
-  --color-text: #73BF8E;
-  --border-radius: 5px;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Superfícies & Texto */
+  --color-background: #F8FAFC;
+  --color-surface-subtle: #F1F5F9;
+  --color-heading: #0F172A;
+  --color-text: #0F766E;
+  --color-text-body: #334155;
+  --color-text-muted: #64748B;
+
+  /* Marca (Medical Teal) */
+  --color-primary: #0F766E;
+  --color-primary-hover: #115E59;
+  --color-primary-soft: #F0FDFA;
+  --color-primary-accent: #0D9488;
+  --color-focus-ring: rgba(15, 118, 110, 0.16);
+
+  /* Geometria & Elevação */
+  --border-radius: 8px;
+  --border-radius-lg: 12px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
 
   /* Botões */
-  --color-background-btn-primary: #73BF8E;
-  --color-background-btn-primary-hover: #67b181;
-  --color-text-btn-primary: #fff;
+  --color-background-btn-primary: #0F766E;
+  --color-background-btn-primary-hover: #115E59;
+  --color-border-btn-primary: #0F766E;
+  --color-border-btn-primary-hover: #115E59;
+  --color-text-btn-primary: #FFFFFF;
 
-  --color-background-btn-secondary: #6c757d;
-  --color-background-btn-secondary-hover: #565e64;
-  --color-text-btn-secondary: #fff;
+  --color-background-btn-secondary: #475569;
+  --color-background-btn-secondary-hover: #334155;
+  --color-border-btn-secondary: #475569;
+  --color-border-btn-secondary-hover: #334155;
+  --color-text-btn-secondary: #FFFFFF;
 
-  --color-background-btn-danger: #dc3545;
-  --color-background-btn-danger-hover: #b02a37;
-  --color-text-btn-danger: #fff;
+  --color-background-btn-danger: #DC2626;
+  --color-background-btn-danger-hover: #B91C1C;
+  --color-border-btn-danger: #DC2626;
+  --color-border-btn-danger-hover: #B91C1C;
+  --color-text-btn-danger: #FFFFFF;
 
-  --color-background-btn-disabled: #666666;
+  --color-background-btn-disabled: #94A3B8;
 
-  /* Input */
-  --color-border-input: #dbd8d8;
-  --color-background-input: #ffff;
-  --color-placeholder-input: #dbd8d8;
-  --color-background-input-disabled: #f2f2f2;
-  --color-text-input-disabled: #a8a8a8;
-  --color-text-input: #8a8a8a;
+  /* Inputs */
+  --color-border-input: #CBD5E1;
+  --color-background-input: #FFFFFF;
+  --color-placeholder-input: #94A3B8;
+  --color-background-input-disabled: #F1F5F9;
+  --color-text-input-disabled: #64748B;
+  --color-text-input: #0F172A;
 
-  /* Box */
-  --color-background-box: #ffff;
+  /* Containers / Cards */
+  --color-background-box: #FFFFFF;
+  --color-border-surface: #E2E8F0;
 
   /* NavSide */
-  --color-background-navside: #ffff;
-  --color-border-navside: #dbd8d8;
-  --color-background-navside-hover: #73BF8E;
-  --color-text-navside-hover: #ffff;
+  --color-background-navside: #FFFFFF;
+  --color-border-navside: #E2E8F0;
+  --color-background-navside-hover: #F0FDFA;
+  --color-text-navside-hover: #0F766E;
 
   /* Header */
-  --color-background-header: #ffff;
-  --color-dropdown-border: #dbd8d8;
+  --color-background-header: rgba(255, 255, 255, 0.94);
+  --color-dropdown-border: #E2E8F0;
 
-  /* Table */
-  --color-background-table-hover: #f2f2f2;
-  --color-text-table-hover: #ffff;
-  --color-body-table: #80BFAD;
-  --color-border-table: #e0e0e0;
+  /* Tabelas */
+  --color-background-table-hover: #F8FAFC;
+  --color-text-table-hover: #0F172A;
+  --color-text-heading: #475569;
+  --color-body-table: #334155;
+  --color-border-table: #E2E8F0;
 
-  /* Modal */
-  --color-border-modal: #e0e0e0;
+  /* Modais */
+  --color-border-modal: #E2E8F0;
 }

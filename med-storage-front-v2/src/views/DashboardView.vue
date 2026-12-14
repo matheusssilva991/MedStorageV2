@@ -202,11 +202,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.container {
-  max-height: 850px;
-  overflow-y: auto;
-}
-
 .dashboard-grid {
   display: flex;
   flex-direction: column;
@@ -215,27 +210,30 @@ onMounted(async () => {
 
 .kpi-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 0.9rem;
 }
 
 .kpi-card {
-  border: 1px solid var(--color-border-table);
+  border: 1px solid var(--color-border-surface);
+  border-top: 3px solid var(--color-primary);
   border-radius: var(--border-radius);
-  padding: 0.9rem 1rem;
+  padding: 0.95rem 1.05rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.35rem;
   background-color: var(--color-background);
 }
 
 .kpi-label {
-  font-size: 0.9rem;
-  color: var(--color-text-input);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
 }
 
 .kpi-value {
-  font-size: 1.6rem;
+  font-size: 1.65rem;
+  font-weight: 700;
   color: var(--color-heading);
 }
 
@@ -246,18 +244,20 @@ onMounted(async () => {
 }
 
 .panel {
-  border: 1px solid var(--color-border-table);
+  border: 1px solid var(--color-border-surface);
   border-radius: var(--border-radius);
-  padding: 1rem;
+  padding: 1.1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.75rem;
+  background-color: var(--color-background-box);
 }
 
 .panel h3 {
   margin: 0;
   color: var(--color-heading);
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .bar-item {
@@ -269,21 +269,22 @@ onMounted(async () => {
 .bar-header {
   display: flex;
   justify-content: space-between;
-  color: var(--color-body-table);
+  font-size: 0.92rem;
+  color: var(--color-text-body);
 }
 
 .bar-track {
   width: 100%;
   height: 8px;
-  background-color: var(--color-background);
-  border-radius: 4px;
+  background-color: var(--color-surface-subtle);
+  border-radius: 999px;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  background-color: var(--color-heading);
-  border-radius: 4px;
+  background: linear-gradient(90deg, #0F766E, #14B8A6);
+  border-radius: 999px;
 }
 
 .mini-table {
@@ -294,13 +295,17 @@ onMounted(async () => {
 .mini-table th,
 .mini-table td {
   text-align: left;
-  padding: 0.4rem;
+  padding: 0.5rem 0.45rem;
   border-bottom: 1px solid var(--color-border-table);
   color: var(--color-body-table);
+  font-size: 0.92rem;
 }
 
 .mini-table th {
-  color: var(--color-heading);
+  color: var(--color-text-heading);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .solicitation-summary {
@@ -313,22 +318,29 @@ onMounted(async () => {
 .summary-pill {
   flex: 1;
   min-width: 90px;
-  background-color: var(--color-background);
+  background-color: var(--color-primary-soft);
+  border: 1px solid rgba(15, 118, 110, 0.16);
   border-radius: var(--border-radius);
-  padding: 0.8rem;
+  padding: 0.85rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.3rem;
 }
 
+.summary-pill span {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
 .summary-pill strong {
-  font-size: 1.4rem;
-  color: var(--color-heading);
+  font-size: 1.45rem;
+  color: var(--color-primary);
 }
 
 .empty-note {
   margin: 0;
-  color: var(--color-text-input);
+  color: var(--color-text-muted);
 }
 </style>

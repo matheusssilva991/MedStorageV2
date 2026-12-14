@@ -168,69 +168,12 @@ function openDetails(log: AuditLog) {
 </script>
 
 <style scoped>
-.container {
-  max-height: 800px;
-}
-
-.table {
-  border-collapse: collapse;
-  width: 100%;
-  margin: 0 auto;
-}
-
-.table tr {
-  border-bottom: 1px solid var(--color-border-table);
-}
-
-.table th,
-.table td {
-  text-align: center;
-  padding: 0.4rem;
-}
-
-.table th {
-  color: var(--color-text-heading);
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.table tr td {
-  font-size: 0.95rem;
-}
-
-.table tbody tr {
-  color: var(--color-body-table);
-}
-
-.table tbody tr:hover {
-  background-color: var(--color-background-table-hover);
-}
-
-.table-actions {
-  display: flex;
-  justify-content: center;
-}
-
-.table-actions button {
-  border: none;
-  padding: 0;
-  width: fit-content;
-  color: var(--color-body-table);
-  background-color: transparent;
-}
-
-.table-actions button:hover {
-  color: var(--color-heading);
-  cursor: pointer;
-}
-
 .buttons-container {
   display: flex;
   width: 100%;
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1.2rem;
-  padding-right: 1.3rem;
 }
 
 .buttons-container button {
@@ -241,8 +184,8 @@ function openDetails(log: AuditLog) {
   width: 480px;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  color: var(--color-text-input);
+  gap: 0.45rem;
+  color: var(--color-text-body);
 }
 
 .details-box p {
@@ -250,11 +193,13 @@ function openDetails(log: AuditLog) {
 }
 
 .json-block {
-  background-color: var(--color-background);
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-surface);
   padding: 0.8rem;
   border-radius: var(--border-radius);
   overflow-x: auto;
   max-height: 240px;
+  color: var(--color-heading);
 }
 
 .modal-footer {
