@@ -122,7 +122,7 @@ async function updateRole() {
     };
 
     try {
-        await api.patch(`/user/${props.userId}`, data);
+        await api.patch(`/users/${props.userId}`, data);
         toastSuccess('Cargo atualizado com sucesso!');
         close();
     } catch (error) {
@@ -138,7 +138,7 @@ const close = () => {
 
 onMounted(async () => {
     try {
-        const response = await api.get<User>(`/user/${props.userId}`);
+        const response = await api.get<User>(`/users/${props.userId}`);
         const user = response.data;
         name.value = user.name;
         email.value = user.email;

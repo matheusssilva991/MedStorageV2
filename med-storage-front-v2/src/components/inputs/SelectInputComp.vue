@@ -2,7 +2,7 @@
     <div class="select-container">
         <slot name="icon"></slot>
         <select :id="id" :required="isRequired" :disabled="isDisabled" :name="name" v-model="optionValue">
-            <option v-for="option in props.options" :value="option" :key="option._id ?? option.id ?? option.value">
+            <option v-for="option in props.options" :value="option" :key="option.id ?? option._id ?? option.value">
                 {{ option.value }}
             </option>
         </select>
@@ -12,7 +12,7 @@
 <script setup lang="ts">
 import type { PropType } from 'vue';
 
-type SelectOption = { value: string; _id?: string; id?: number };
+type SelectOption = { value: string; id?: string | number; _id?: string };
 
 const props = defineProps({
     id: String,

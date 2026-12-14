@@ -160,17 +160,14 @@ function goHome() {
 
 async function register() {
     try {
-        await api.post('/solicitation', {
-            type: 'newUser',
-            data: {
-                name: name.value,
-                email: email.value,
-                password: password.value,
-                institution: institution.value,
-                country: country.value,
-                city: city.value,
-                lattes: lattes.value
-            }
+        await api.post('/solicitations/register', {
+            name: name.value,
+            email: email.value,
+            password: password.value,
+            institution: institution.value,
+            country: country.value,
+            city: city.value || undefined,
+            lattes: lattes.value || undefined,
         });
         toastSuccess('Solicitação de cadastro enviada com sucesso!');
         router.push({ name: 'home' });

@@ -44,21 +44,21 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="database in databases" :key="database._id">
+                            <tr v-for="database in databases" :key="database.id">
                                 <td>{{ database.name }}</td>
                                 <td>{{ database.examType?.name ?? '–' }}</td>
                                 <td>{{ database.imageType?.name ?? '–' }}</td>
-                                <td>{{ database.images?.length ?? 0 }}</td>
+                                <td>{{ database.imageCount ?? 0 }}</td>
                                 <td class="table-actions">
-                                    <button aria-label="Visualizar" @click="openViewModal(database._id)">
+                                    <button aria-label="Visualizar" @click="openViewModal(database.id)">
                                         <font-awesome-icon icon="fa-solid fa-eye" />
                                     </button>
                                     <button v-if="user?.role === 'admin'" aria-label="Editar"
-                                        @click="openEditModal(database._id)">
+                                        @click="openEditModal(database.id)">
                                         <font-awesome-icon icon="fa-solid fa-pen-to-square" />
                                     </button>
                                     <button v-if="user?.role === 'admin'" aria-label="Excluir"
-                                        @click="openDeleteConfirmDialog(database._id)">
+                                        @click="openDeleteConfirmDialog(database.id)">
                                         <font-awesome-icon icon="fa-solid fa-trash" />
                                     </button>
                                 </td>
@@ -107,7 +107,7 @@ import { faCircleExclamation, faEye, faFilter, faMagnifyingGlass, faPenToSquare,
 import { onMounted, ref } from 'vue';
 
 import { sessionUser as user } from '@/helpers/auth';
-import type { DatabaseSummary, ExamType } from '@/helpers/models';
+import type { DatabaseSummary, ExamType, PaginatedResponse } from '@/helpers/models';
 
 library.add(faPlus, faEye, faPenToSquare, faTrash, faMagnifyingGlass, faFilter, faCircleExclamation);
 
@@ -118,13 +118,13 @@ const isOpenCreateSolicitationModal = ref(false);
 const isOpenDeleteConfirmDialog = ref(false);
 const databaseId = ref('');
 const search = ref('');
-const allExams = { _id: 'all', value: 'Todos os tipos de exames' };
+const allExams = { id: 'all', value: 'Todos os tipos de exames' };
 const optionTypes = ref([allExams]);
 const filter = ref(allExams);
 const { items: databases, page, hasNext, loading, refresh, previous, next } =
     usePagedList<DatabaseSummary>('/databases', () => ({
         name: search.value.trim() || undefined,
-        examType: filter.value?._id === 'all' ? undefined : filter.value?.value,
+        examTypeId: filter.value?.id === 'all' ? undefined : filter.value?.id,
     }));
 
 const openDeleteConfirmDialog = (id: string) => {
@@ -169,7 +169,7 @@ const closeDeleteConfirmDialog = () => {
 
 async function deleteDatabase() {
     try {
-        await api.delete(`/database/${databaseId.value}`);
+        await api.delete(`/databases/${databaseId.value}`);
         closeDeleteConfirmDialog();
         await refresh();
     } catch (error) {
@@ -179,8 +179,10 @@ async function deleteDatabase() {
 
 onMounted(async () => {
     try {
-        const { data } = await api.get<ExamType[]>('/exam-types');
-        optionTypes.value = [allExams, ...data.map(({ _id, name }) => ({ _id, value: name }))];
+        const { data } = await api.get<PaginatedResponse<ExamType>>('/exam-types', {
+            params: { limit: 100 },
+        });
+        optionTypes.value = [allExams, ...data.data.map(({ id, name }) => ({ id, value: name }))];
     } catch (error) {
         reportApiError(error);
     }

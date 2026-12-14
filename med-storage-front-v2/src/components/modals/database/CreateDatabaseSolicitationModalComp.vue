@@ -71,7 +71,7 @@
 
 <script setup lang="ts">
 import { api, reportApiError } from '@/helpers/api';
-import type { ExamType, ImageType } from '@/helpers/models';
+import type { ExamType, ImageType, PaginatedResponse } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
@@ -83,12 +83,12 @@ import { toastSuccess } from '@/helpers/toast-messages';
 
 const name = ref("");
 const description = ref("");
-const examType = ref<{ _id: string; value: string }>();
-const imageType = ref<{ _id: string; value: string }>();
+const examType = ref<{ id: string; value: string }>();
+const imageType = ref<{ id: string; value: string }>();
 const imageQuality = ref("");
 const url = ref("");
-const examTypes = ref<{ _id: string; value: string }[]>([]);
-const imageTypes = ref<{ _id: string; value: string }[]>([]);
+const examTypes = ref<{ id: string; value: string }[]>([]);
+const imageTypes = ref<{ id: string; value: string }[]>([]);
 const maxLength = 2000;
 
 const imageQualityArray = computed(() => {
@@ -137,18 +137,15 @@ const onSubmit = async () => {
 
 const register = async () => {
     try {
-        await api.post('/solicitation', {
-            type: 'newDatabase',
-            data: {
-                name: name.value,
-                description: description.value,
-                examType: examType.value?._id,
-                imageType: imageType.value?._id,
-                imageQuality: imageQualityArray.value,
-                url: url.value
-            }
+        await api.post('/solicitations/database', {
+            name: name.value,
+            description: description.value,
+            examTypeId: examType.value?.id,
+            imageTypeId: imageType.value?.id,
+            imageQuality: imageQualityArray.value,
+            url: url.value || undefined
         });
-        toastSuccess('Solicitação de banco de imagens cadastrado com sucesso!');
+        toastSuccess('Solicitação de banco de imagens enviada com sucesso!');
         name.value = "";
         description.value = "";
         examType.value = examTypes.value[0];
@@ -163,14 +160,14 @@ const register = async () => {
 
 onMounted(async () => {
     try {
-        const examTypeResponse = await api.get<ExamType[]>('/exam-types');
-        const imageTypeResponse = await api.get<ImageType[]>('/image-types');
+        const examTypeResponse = await api.get<PaginatedResponse<ExamType>>('/exam-types', { params: { limit: 100 } });
+        const imageTypeResponse = await api.get<PaginatedResponse<ImageType>>('/image-types', { params: { limit: 100 } });
 
-        examTypes.value = examTypeResponse.data.map((examType) => {
-            return { value : examType.name, _id: examType._id };
+        examTypes.value = examTypeResponse.data.data.map((examType) => {
+            return { value : examType.name, id: examType.id };
         })
-        imageTypes.value = imageTypeResponse.data.map((imageType) => {
-            return { value : imageType.name, _id: imageType._id };
+        imageTypes.value = imageTypeResponse.data.data.map((imageType) => {
+            return { value : imageType.name, id: imageType.id };
         })
 
         examType.value = examTypes.value[0];

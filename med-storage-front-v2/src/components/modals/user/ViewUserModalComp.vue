@@ -86,7 +86,7 @@ const close = () => {
 
 onMounted(async () => {
     try {
-        const response = await api.get<User>(`/user/${props.userId}`);
+        const response = await api.get<User>(`/users/${props.userId}`);
         const user = response.data;
         name.value = user.name;
         email.value = user.email;

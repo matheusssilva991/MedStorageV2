@@ -73,7 +73,7 @@ const props = defineProps({
 onMounted(async () => {
     try {
         if (!props.open) return;
-        const response = await api.get<DatabaseSummary>(`/database/${props.databaseId}`);
+        const response = await api.get<DatabaseSummary>(`/databases/${props.databaseId}`);
         database.value = response.data;
     } catch (error) {
         reportApiError(error);

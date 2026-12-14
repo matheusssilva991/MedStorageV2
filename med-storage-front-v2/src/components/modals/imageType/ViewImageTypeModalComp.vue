@@ -70,7 +70,7 @@ const props = defineProps({
 
 onMounted(async () => {
     try {
-        const response = await api.get<ImageType>(`/image-type/${props.imageTypeId}`);
+        const response = await api.get<ImageType>(`/image-types/${props.imageTypeId}`);
         name.value = response.data.name;
         description.value = response.data.description;
         requiredData.value = response.data.requiredData.join(', ');

@@ -31,20 +31,20 @@
 							</tr>
 						</thead>
 						<tbody>
-							<tr v-for="imageType in imageTypes" :key="imageType._id">
+							<tr v-for="imageType in imageTypes" :key="imageType.id">
 								<td>{{ imageType.name }}</td>
 								<td>{{ imageType.requiredData.length }}</td>
 								<td>{{ imageType.optionalData?.length ?? 0 }}</td>
 								<td class="table-actions">
-									<button aria-label="Visualizar" @click="openViewModal(imageType._id)">
+									<button aria-label="Visualizar" @click="openViewModal(imageType.id)">
 										<font-awesome-icon icon="fa-solid fa-eye" />
 									</button>
 									<button v-if="user?.role === 'admin'" aria-label="Editar"
-										@click="openEditModal(imageType._id)">
+										@click="openEditModal(imageType.id)">
 										<font-awesome-icon icon="fa-solid fa-pen-to-square" />
 									</button>
 									<button v-if="user?.role === 'admin'" aria-label="Excluir"
-									@click="openDeleteConfirmDialog(imageType._id)">
+									@click="openDeleteConfirmDialog(imageType.id)">
 										<font-awesome-icon icon="fa-solid fa-trash" />
 									</button>
 								</td>
@@ -146,7 +146,7 @@ const closeDeleteConfirmDialog = () => {
 
 async function deleteImageType() {
     try {
-        await api.delete(`/image-type/${imageTypeId.value}`);
+        await api.delete(`/image-types/${imageTypeId.value}`);
         closeDeleteConfirmDialog();
         await refresh();
     } catch (error) {

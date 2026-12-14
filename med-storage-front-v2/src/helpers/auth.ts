@@ -1,57 +1,95 @@
-import { isAxiosError } from 'axios';
 import { readonly, shallowRef } from 'vue';
-import { api } from './api';
+import {
+  api,
+  getAccessToken,
+  refreshAccessToken,
+  registerSessionHandler,
+  setAccessToken,
+} from './api';
 import type { User } from './models';
 
 const user = shallowRef<User>();
 export const sessionUser = readonly(user);
 
-let checkedToken: string | undefined;
-let pendingSession: { token: string; request: Promise<User | undefined> } | undefined;
+let pendingLoad: Promise<User | undefined> | undefined;
 
-export function signOut() {
-    localStorage.removeItem('token');
-    checkedToken = undefined;
-    pendingSession = undefined;
-    user.value = undefined;
-}
-
-api.interceptors.response.use(undefined, (error: unknown) => {
-    if (isAxiosError(error) && error.response?.status === 401 && error.config?.url !== '/login') {
-        const token = localStorage.getItem('token');
-        if (token && error.config?.headers.get('Authorization') === `Bearer ${token}`) signOut();
-    }
-    return Promise.reject(error);
+registerSessionHandler((nextUser) => {
+  user.value = nextUser;
 });
 
-export function loadSession(): Promise<User | undefined> {
-    const token = localStorage.getItem('token');
-    if (!token) return Promise.resolve(undefined);
-    if (token === checkedToken) return Promise.resolve(user.value);
-    if (pendingSession?.token === token) return pendingSession.request;
+export async function loadSession(): Promise<User | undefined> {
+  if (user.value && getAccessToken()) {
+    return user.value;
+  }
+  if (pendingLoad) return pendingLoad;
 
-    const request = api.get<{ user: User }>('/me').then(({ data }) => {
-        if (localStorage.getItem('token') !== token) return undefined;
-        user.value = data.user;
-        checkedToken = token;
-        return data.user;
-    }).catch((error: unknown) => {
-        if (isAxiosError(error) && error.response?.status === 401) return undefined;
-        throw error;
-    }).finally(() => {
-        if (pendingSession?.request === request) pendingSession = undefined;
-    });
+  pendingLoad = (async () => {
+    const token = getAccessToken() ?? (await refreshAccessToken());
+    if (!token) {
+      user.value = undefined;
+      return undefined;
+    }
 
-    pendingSession = { token, request };
-    return request;
+    if (user.value) return user.value;
+
+    try {
+      const { data } = await api.get<User>('/auth/me');
+      user.value = data;
+      return data;
+    } catch {
+      setAccessToken(undefined);
+      user.value = undefined;
+      return undefined;
+    }
+  })().finally(() => {
+    pendingLoad = undefined;
+  });
+
+  return pendingLoad;
 }
 
-export async function signIn(email: string, password: string) {
-    const { data } = await api.post<{ accessToken: string }>('/login', { email, password });
-    localStorage.setItem('token', data.accessToken);
-    return loadSession();
+export async function signIn(email: string, password: string): Promise<User | undefined> {
+  const { data } = await api.post<{ accessToken: string; user: User }>(
+    '/auth/login',
+    { email, password },
+  );
+  setAccessToken(data.accessToken);
+  user.value = data.user;
+  return data.user;
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await api.post('/auth/logout');
+  } catch {
+    // Mesmo em falha de rede, limpamos a sessão local em memória.
+  } finally {
+    setAccessToken(undefined);
+    user.value = undefined;
+  }
+}
+
+export async function signOutAll(): Promise<void> {
+  await api.post('/auth/logout-all');
+  setAccessToken(undefined);
+  user.value = undefined;
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<User> {
+  const { data } = await api.post<{ accessToken: string; user: User }>(
+    '/auth/change-password',
+    { currentPassword, newPassword },
+  );
+  setAccessToken(data.accessToken);
+  user.value = data.user;
+  return data.user;
 }
 
 export function updateSessionUser(profile: User) {
-    if (user.value?._id === profile._id) user.value = profile;
+  if (user.value?.id === profile.id) {
+    user.value = profile;
+  }
 }

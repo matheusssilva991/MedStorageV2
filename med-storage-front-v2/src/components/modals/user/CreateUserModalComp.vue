@@ -181,14 +181,14 @@ async function register() {
     try {
         const processedRole = role.value.value === 'Administrador' ? 'admin' : 'user';
 
-        await api.post('/user', {
+        await api.post('/users', {
             name: name.value,
             email: email.value,
             password: password.value,
             institution: institution.value,
             country: country.value,
-            city: city.value,
-            lattes: lattes.value,
+            city: city.value || undefined,
+            lattes: lattes.value || undefined,
             role: processedRole
         });
         toastSuccess('Usuário cadastrado com sucesso!');

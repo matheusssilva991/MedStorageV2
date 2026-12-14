@@ -37,23 +37,23 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="currentUser in processedUsers" :key="currentUser._id">
+                            <tr v-for="currentUser in processedUsers" :key="currentUser.id">
                                 <td>{{ currentUser.name }}</td>
                                 <td>{{ currentUser.institution }}</td>
                                 <td>{{ currentUser.role }}</td>
                                 <td class="table-actions">
-                                    <button aria-label="Visualizar" @click="openViewModal(currentUser._id)">
+                                    <button aria-label="Visualizar" @click="openViewModal(currentUser.id)">
                                         <font-awesome-icon icon="fa-solid fa-eye" />
                                     </button>
-                                    <button v-if="currentUser._id !== user?._id" aria-label="Editar"
-                                        @click="openEditModal(currentUser._id)">
+                                    <button v-if="currentUser.id !== user?.id" aria-label="Editar"
+                                        @click="openEditModal(currentUser.id)">
                                         <font-awesome-icon icon="fa-solid fa-pen-to-square" />
                                     </button>
-                                    <button v-else aria-label="Editar Perfil" @click="openEditProfileModal(currentUser._id)">
+                                    <button v-else aria-label="Editar Perfil" @click="openEditProfileModal(currentUser.id)">
                                         <font-awesome-icon icon="fa-solid fa-pen-to-square" />
                                     </button>
-                                    <button v-if="currentUser._id !== user?._id" aria-label="Excluir"
-                                        @click="openDeleteConfirmDialog(currentUser._id)">
+                                    <button v-if="currentUser.id !== user?.id" aria-label="Excluir"
+                                        @click="openDeleteConfirmDialog(currentUser.id)">
                                         <font-awesome-icon icon="fa-solid fa-trash" />
                                     </button>
                                 </td>
@@ -113,9 +113,9 @@ const isOpenDeleteConfirmDialog = ref(false);
 const userId = ref('');
 const search = ref('');
 const optionTypes = [
-    { _id: 'all', value: 'Todos os cargos' },
-    { _id: 'user', value: 'Pesquisador', filter: 'user' },
-    { _id: 'admin', value: 'Administrador', filter: 'admin' },
+    { id: 'all', value: 'Todos os cargos' },
+    { id: 'user', value: 'Pesquisador', filter: 'user' },
+    { id: 'admin', value: 'Administrador', filter: 'admin' },
 ];
 const filter = ref(optionTypes[0]);
 const { items: users, page, hasNext, loading, refresh, previous, next } =
@@ -173,7 +173,7 @@ const closeDeleteConfirmDialog = () => {
 
 async function deleteUser() {
     try {
-        await api.delete(`/user/${userId.value}`);
+        await api.delete(`/users/${userId.value}`);
         closeDeleteConfirmDialog();
         await refresh();
     } catch (error) {

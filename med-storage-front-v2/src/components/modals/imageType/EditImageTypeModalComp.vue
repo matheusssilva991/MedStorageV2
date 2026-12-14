@@ -99,7 +99,7 @@ const errors = ref<z.ZodFormattedError<FormValues> | null>(null);
 
 onMounted(async () => {
     try {
-        const response = await api.get<ImageType>(`/image-type/${props.imageTypeId}`);
+        const response = await api.get<ImageType>(`/image-types/${props.imageTypeId}`);
         name.value = response.data.name;
         description.value = response.data.description;
         requiredData.value = response.data.requiredData.join(',');
@@ -125,7 +125,7 @@ const onSubmit = async () => {
 };
 
 const update = async () => {
-    const requiredDataArray = requiredData.value.split(',');
+    const requiredDataArray = requiredData.value.split(',').map((item) => item.trim()).filter(Boolean);
     const optionalDataArray = (optionalData.value || '').split(',').map((item) => item.trim()).filter(Boolean);
 
     const data = {
@@ -136,7 +136,7 @@ const update = async () => {
     };
 
     try {
-        await api.patch(`/image-type/${props.imageTypeId}`, data);
+        await api.patch(`/image-types/${props.imageTypeId}`, data);
         toastSuccess('Tipo de imagem atualizado com sucesso!');
         close();
     } catch (error) {

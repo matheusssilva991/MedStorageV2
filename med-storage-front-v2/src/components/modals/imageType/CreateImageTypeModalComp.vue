@@ -106,10 +106,10 @@ const onSubmit = async () => {
 
 const register = async () => {
     try {
-        const requiredDataArray = requiredData.value.split(',');
+        const requiredDataArray = requiredData.value.split(',').map((item) => item.trim()).filter(Boolean);
         const optionalDataArray = (optionalData.value || '').split(',').map((item) => item.trim()).filter(Boolean);
 
-        await api.post('/image-type', {
+        await api.post('/image-types', {
             name: name.value,
             description: description.value,
             requiredData: requiredDataArray,

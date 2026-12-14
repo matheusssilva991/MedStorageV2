@@ -71,7 +71,7 @@
 
 <script setup lang="ts">
 import { api, reportApiError } from '@/helpers/api';
-import type { DatabaseSummary, ExamType, ImageType } from '@/helpers/models';
+import type { DatabaseSummary, ExamType, ImageType, PaginatedResponse } from '@/helpers/models';
 import ModalComp from '../ModalComp.vue';
 import InputComp from '../../inputs/InputComp.vue';
 import ButtonComp from '../../buttons/ButtonComp.vue';
@@ -83,12 +83,12 @@ import { toastSuccess } from '@/helpers/toast-messages';
 
 const name = ref("");
 const description = ref("");
-const examType = ref<{ _id: string; value: string }>();
-const imageType = ref<{ _id: string; value: string }>();
+const examType = ref<{ id: string; value: string }>();
+const imageType = ref<{ id: string; value: string }>();
 const imageQuality = ref("");
 const url = ref("");
-const examTypes = ref<{ _id: string; value: string }[]>([]);
-const imageTypes = ref<{ _id: string; value: string }[]>([]);
+const examTypes = ref<{ id: string; value: string }[]>([]);
+const imageTypes = ref<{ id: string; value: string }[]>([]);
 const maxLength = 2000;
 
 const imageQualityArray = computed(() => {
@@ -143,14 +143,14 @@ const update = async () => {
     const data = {
         name: name.value,
         description: description.value,
-        examType: examType.value?._id,
-        imageType: imageType.value?._id,
+        examTypeId: examType.value?.id,
+        imageTypeId: imageType.value?.id,
         imageQuality: imageQualityArray.value,
-        url: url.value
+        url: url.value || ''
     };
 
     try {
-        await api.patch(`/database/${props.databaseId}`, data);
+        await api.patch(`/databases/${props.databaseId}`, data);
         toastSuccess('Banco de imagens atualizado com sucesso!');
         close();
     } catch (error) {
@@ -160,25 +160,25 @@ const update = async () => {
 
 onMounted(async () => {
     try {
-        const examTypeResponse = await api.get<ExamType[]>('/exam-types');
-        const imageTypeResponse = await api.get<ImageType[]>('/image-types');
+        const examTypeResponse = await api.get<PaginatedResponse<ExamType>>('/exam-types', { params: { limit: 100 } });
+        const imageTypeResponse = await api.get<PaginatedResponse<ImageType>>('/image-types', { params: { limit: 100 } });
 
-        examTypes.value = examTypeResponse.data.map((examType) => {
-            return { value : examType.name, _id: examType._id };
+        examTypes.value = examTypeResponse.data.data.map((examType) => {
+            return { value : examType.name, id: examType.id };
         })
-        imageTypes.value = imageTypeResponse.data.map((imageType) => {
-            return { value : imageType.name, _id: imageType._id };
+        imageTypes.value = imageTypeResponse.data.data.map((imageType) => {
+            return { value : imageType.name, id: imageType.id };
         })
 
-        const response = await api.get<DatabaseSummary>(`/database/${props.databaseId}`);
+        const response = await api.get<DatabaseSummary>(`/databases/${props.databaseId}`);
         const database = response.data;
 
         name.value = database.name;
         description.value = database.description;
         url.value = database.url ?? '';
         imageQuality.value = database.imageQuality.join(', ');
-        examType.value = examTypes.value.find(({ _id }) => _id === database.examType?._id);
-        imageType.value = imageTypes.value.find(({ _id }) => _id === database.imageType?._id);
+        examType.value = examTypes.value.find(({ id }) => id === database.examType?.id);
+        imageType.value = imageTypes.value.find(({ id }) => id === database.imageType?.id);
     } catch (error) {
         reportApiError(error);
     }
