@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  user
+}
+
+enum SolicitationType {
+  newUser
+  newDatabase
+}
+
+enum SolicitationStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  LOGOUT_ALL
+  PASSWORD_CHANGED
+  USER_CREATED
+  USER_UPDATED
+  USER_ROLE_CHANGED
+  USER_DELETED
+  EXAM_TYPE_CREATED
+  EXAM_TYPE_UPDATED
+  EXAM_TYPE_DELETED
+  IMAGE_TYPE_CREATED
+  IMAGE_TYPE_UPDATED
+  IMAGE_TYPE_DELETED
+  DATABASE_CREATED
+  DATABASE_UPDATED
+  DATABASE_DELETED
+  IMAGE_UPLOADED
+  IMAGE_UPDATED
+  IMAGE_DELETED
+  SOLICITATION_CREATED
+  SOLICITATION_APPROVED
+  SOLICITATION_REJECTED
+  SOLICITATION_DELETED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  institution  String
+  country      String
+  city         String?
+  lattes       String?
+  role         UserRole @default(user)
+  tokenVersion Int      @default(0) @map("token_version")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  refreshTokens          RefreshToken[]
+  uploadedImages         MedicalImage[] @relation("UploadedImages")
+  requestedSolicitations Solicitation[] @relation("RequestedSolicitations")
+  reviewedSolicitations  Solicitation[] @relation("ReviewedSolicitations")
+  auditLogs              AuditLog[]     @relation("AuditActor")
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  userAgent String?   @map("user_agent")
+  ipAddress String?   @map("ip_address")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model ExamType {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  databases Database[]
+
+  @@map("exam_types")
+}
+
+model ImageType {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @unique
+  description  String
+  requiredData String[] @map("required_data")
+  optionalData String[] @default([]) @map("optional_data")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  databases Database[]
+
+  @@map("image_types")
+}
+
+model Database {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @unique
+  description  String
+  imageQuality Int[]    @map("image_quality")
+  url          String   @default("")
+  path         String   @default("")
+  examTypeId   String   @map("exam_type_id") @db.Uuid
+  imageTypeId  String   @map("image_type_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  examType  ExamType       @relation(fields: [examTypeId], references: [id], onDelete: Restrict)
+  imageType ImageType      @relation(fields: [imageTypeId], references: [id], onDelete: Restrict)
+  images    MedicalImage[]
+
+  @@index([examTypeId])
+  @@index([imageTypeId])
+  @@map("databases")
+}
+
+model MedicalImage {
+  id           String   @id @default(uuid()) @db.Uuid
+  databaseId   String   @map("database_id") @db.Uuid
+  uploadedById String?  @map("uploaded_by_id") @db.Uuid
+  originalName String   @map("original_name")
+  storedName   String   @unique @map("stored_name")
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  sha256       String
+  quality      Int?
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  database   Database @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation("UploadedImages", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([databaseId])
+  @@index([uploadedById])
+  @@map("medical_images")
+}
+
+model Solicitation {
+  id           String             @id @default(uuid()) @db.Uuid
+  type         SolicitationType
+  status       SolicitationStatus @default(pending)
+  data         Json
+  passwordHash String?            @map("password_hash")
+  requesterId  String?            @map("requester_id") @db.Uuid
+  reviewedById String?            @map("reviewed_by_id") @db.Uuid
+  reviewNote   String?            @map("review_note")
+  reviewedAt   DateTime?          @map("reviewed_at")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  requester  User? @relation("RequestedSolicitations", fields: [requesterId], references: [id], onDelete: SetNull)
+  reviewedBy User? @relation("ReviewedSolicitations", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([type, status])
+  @@index([requesterId])
+  @@map("solicitations")
+}
+
+model AuditLog {
+  id         String      @id @default(uuid()) @db.Uuid
+  actorId    String?     @map("actor_id") @db.Uuid
+  actorEmail String?     @map("actor_email")
+  action     AuditAction
+  entityType String      @map("entity_type")
+  entityId   String?     @map("entity_id")
+  details    Json?
+  ipAddress  String?     @map("ip_address")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
