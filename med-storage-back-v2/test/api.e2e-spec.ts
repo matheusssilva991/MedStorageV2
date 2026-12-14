@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, it } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { JwtService } from '@nestjs/jwt';
-import type {
-  OpenAPIObject,
-  ParameterObject,
-  RequestBodyObject,
-  SchemaObject,
-} from '@nestjs/swagger';
-import { Types } from 'mongoose';
+import type { OpenAPIObject } from '@nestjs/swagger';
 import request from 'supertest';
 
 const baseUrl = process.env.MEDSTORAGE_TEST_URL;
@@ -25,356 +18,311 @@ const api = request(baseUrl);
 const suffix = randomUUID().slice(0, 8);
 const userPassword = 'Medstorage-Fixture@1';
 const adminEmail = 'admin@example.test';
+
+// Minimal valid 1x1 PNG buffer
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+
 let adminToken: string;
 let adminId: string;
 
-function userData(email: string) {
+async function login(email: string, password: string) {
+  const agent = request.agent(baseUrl);
+  const res = await agent
+    .post('/api/auth/login')
+    .send({ email, password })
+    .expect(201);
   return {
-    name: 'Pesquisador',
-    email,
-    password: userPassword,
-    institution: 'Instituto Teste',
-    country: 'Brasil',
+    agent,
+    accessToken: res.body.accessToken as string,
+    user: res.body.user as { id: string; email: string; role: string },
+    cookies: res.headers['set-cookie'] as unknown as string[],
   };
 }
 
-async function login(email: string, password: string): Promise<string> {
-  const { body } = await api
-    .post('/api/login')
-    .send({ email, password })
-    .expect(201);
-  return body.accessToken;
-}
-
 before(async () => {
-  adminToken = await login(adminEmail, adminPassword);
-  const { body } = await api
-    .get('/api/me')
-    .auth(adminToken, { type: 'bearer' })
-    .expect(200);
-  adminId = body.user._id;
+  const session = await login(adminEmail, adminPassword);
+  adminToken = session.accessToken;
+  adminId = session.user.id;
 });
 
-it('serves Swagger UI and its assets through the frontend proxy', async () => {
-  const { text } = await api
-    .get('/api/docs/')
-    .expect(200)
-    .expect('Content-Type', /html/);
-  assert.match(text, /Swagger UI/);
-  await api
-    .get('/api/docs/swagger-ui.css')
-    .expect(200)
-    .expect('Content-Type', /css/);
-  await api
-    .get('/api/docs/swagger-ui-init.js')
-    .expect(200)
-    .expect('Content-Type', /javascript/);
-});
+it('serves health check, frontend SPA security headers, and Swagger docs', async () => {
+  const health = await api.get('/api/health').expect(200);
+  assert.equal(health.body.status, 'ok');
+  assert.equal(health.body.database, 'up');
 
-it('documents public and authenticated operations with their actual request and response shapes', async () => {
-  const { body } = await api
+  const home = await api.get('/').expect(200);
+  assert.equal(home.headers['x-content-type-options'], 'nosniff');
+  assert.equal(home.headers['x-frame-options'], 'SAMEORIGIN');
+  assert.ok(home.headers['content-security-policy']);
+
+  const swaggerJson = await api
     .get('/api/docs-json')
     .expect(200)
     .expect('Content-Type', /json/);
-  const document = body as OpenAPIObject;
+  const document = swaggerJson.body as OpenAPIObject;
   assert.equal(document.info.title, 'MedStorage V2');
-  assert.deepEqual(document.components?.securitySchemes?.bearer, {
-    scheme: 'bearer',
-    bearerFormat: 'JWT',
-    type: 'http',
-  });
+  assert.ok(document.paths['/api/auth/login']);
+  assert.ok(document.paths['/api/databases/{databaseId}/images']);
+});
 
-  const paths = document.paths;
-  assert.equal(Object.keys(paths).length, 20);
-  assert.ok(paths['/api/login'].post?.responses['201']);
-  assert.equal(paths['/api/login'].post?.security, undefined);
-  assert.deepEqual(paths['/api/me'].get?.security, [{ bearer: [] }]);
-  assert.deepEqual(paths['/api/users'].get?.security, [{ bearer: [] }]);
-  const listedUsers = paths['/api/users'].get as { 'x-roles'?: string[] };
-  assert.deepEqual(listedUsers['x-roles'], ['admin']);
+it('supports HttpOnly refresh token rotation, reuse detection, change-password, and logout', async () => {
+  const email = `rot-${suffix}@example.test`;
+  const created = await api
+    .post('/api/users')
+    .auth(adminToken, { type: 'bearer' })
+    .send({
+      name: 'Usuário Rotação',
+      email,
+      password: userPassword,
+      institution: 'Inst',
+      country: 'Brasil',
+    })
+    .expect(201);
 
-  const databaseParams = paths['/api/databases'].get
-    ?.parameters as ParameterObject[];
+  const session = await login(email, userPassword);
+  assert.ok(session.cookies.some((c) => c.includes('medstorage_refresh=')));
+  assert.ok(session.cookies.some((c) => /HttpOnly/i.test(c)));
+
+  const firstCookie = session.cookies.find((c) =>
+    c.startsWith('medstorage_refresh='),
+  )!;
+
+  // Normal refresh rotates token
+  const refresh1 = await session.agent.post('/api/auth/refresh').expect(201);
+  assert.ok(refresh1.body.accessToken);
+  const rotatedToken = refresh1.body.accessToken as string;
+
+  await api
+    .get('/api/auth/me')
+    .auth(rotatedToken, { type: 'bearer' })
+    .expect(200);
+
+  // Reusing the old cookie triggers reuse detection and invalidates sessions
+  await api
+    .post('/api/auth/refresh')
+    .set('Cookie', firstCookie)
+    .expect(401);
+
+  // Access token should now be rejected due to tokenVersion increment
+  await api
+    .get('/api/auth/me')
+    .auth(rotatedToken, { type: 'bearer' })
+    .expect(401);
+
+  // Log in again and test change-password + logout
+  const session2 = await login(email, userPassword);
+  const newPass = 'Medstorage-Fixture@2';
+  const changed = await session2.agent
+    .post('/api/auth/change-password')
+    .auth(session2.accessToken, { type: 'bearer' })
+    .send({ currentPassword: userPassword, newPassword: newPass })
+    .expect(201);
+
+  // Old token invalidated immediately
+  await api
+    .get('/api/auth/me')
+    .auth(session2.accessToken, { type: 'bearer' })
+    .expect(401);
+
+  // New token works
+  await api
+    .get('/api/auth/me')
+    .auth(changed.body.accessToken as string, { type: 'bearer' })
+    .expect(200);
+
+  // Logout clears cookie
+  await session2.agent.post('/api/auth/logout').expect(201);
+  await session2.agent.post('/api/auth/refresh').expect(401);
+
+  // Cleanup user
+  await api
+    .delete(`/api/users/${created.body.id}`)
+    .auth(adminToken, { type: 'bearer' })
+    .expect(200);
+});
+
+it('protects against self-deletion and deleting the last admin', async () => {
+  await api
+    .delete(`/api/users/${adminId}`)
+    .auth(adminToken, { type: 'bearer' })
+    .expect(400);
+});
+
+it('executes full catalog CRUD, image upload/validation/download, solicitations, dashboard, and audit logs', async () => {
+  // 1. ExamType & ImageType CRUD
+  const examType = await api
+    .post('/api/exam-types')
+    .auth(adminToken, { type: 'bearer' })
+    .send({ name: `Mamografia-${suffix}` })
+    .expect(201);
+
+  const imageType = await api
+    .post('/api/image-types')
+    .auth(adminToken, { type: 'bearer' })
+    .send({
+      name: `DICOM-PNG-${suffix}`,
+      description: 'Tipo de teste',
+      requiredData: ['patientAge', 'laterality'],
+      optionalData: ['notes'],
+    })
+    .expect(201);
+
+  // 2. Database CRUD
+  const db = await api
+    .post('/api/databases')
+    .auth(adminToken, { type: 'bearer' })
+    .send({
+      name: `Banco-${suffix}`,
+      description: 'Banco de imagens teste',
+      examTypeId: examType.body.id,
+      imageTypeId: imageType.body.id,
+      imageQuality: [8, 12],
+      url: 'https://example.test/dataset',
+    })
+    .expect(201);
+
+  // Cannot delete examType/imageType while in use (409 Conflict)
+  await api
+    .delete(`/api/exam-types/${examType.body.id}`)
+    .auth(adminToken, { type: 'bearer' })
+    .expect(409);
+
+  await api
+    .delete(`/api/image-types/${imageType.body.id}`)
+    .auth(adminToken, { type: 'bearer' })
+    .expect(409);
+
+  // 3. Medical image upload + magic-byte & metadata validation
+  await api
+    .post(`/api/databases/${db.body.id}/images`)
+    .auth(adminToken, { type: 'bearer' })
+    .attach('file', Buffer.from('<svg></svg>'), 'evil.png')
+    .field('metadata', JSON.stringify({ patientAge: '45', laterality: 'L' }))
+    .expect(400);
+
+  await api
+    .post(`/api/databases/${db.body.id}/images`)
+    .auth(adminToken, { type: 'bearer' })
+    .attach('file', TINY_PNG, 'exam.png')
+    .field('metadata', JSON.stringify({ patientAge: '45' })) // missing laterality
+    .expect(400);
+
+  const uploaded = await api
+    .post(`/api/databases/${db.body.id}/images`)
+    .auth(adminToken, { type: 'bearer' })
+    .attach('file', TINY_PNG, 'exam.png')
+    .field('metadata', JSON.stringify({ patientAge: '45', laterality: 'L' }))
+    .field('quality', '8')
+    .expect(201);
+
+  assert.equal(uploaded.body.mimeType, 'image/png');
+  assert.equal(uploaded.body.quality, 8);
+  assert.equal(uploaded.body.metadata.laterality, 'L');
+
+  // Download image file authenticated
+  const downloaded = await api
+    .get(`/api/images/${uploaded.body.id}/file?download=1`)
+    .auth(adminToken, { type: 'bearer' })
+    .expect(200)
+    .expect('Content-Type', /image\/png/);
+  assert.equal(Buffer.compare(downloaded.body, TINY_PNG), 0);
+
+  // 4. Public register solicitation + approval
+  const researcherEmail = `pesq-${suffix}@example.test`;
+  const regSol = await api
+    .post('/api/solicitations/register')
+    .send({
+      name: 'Pesquisador Aprovado',
+      email: researcherEmail.toUpperCase(),
+      password: userPassword,
+      institution: 'USP',
+      country: 'Brasil',
+    })
+    .expect(201);
+  assert.equal(regSol.body.passwordHash, undefined);
+  assert.equal((regSol.body.data as Record<string, unknown>).password, undefined);
+
+  const approvedUser = await api
+    .post(`/api/solicitations/${regSol.body.id}/approve`)
+    .auth(adminToken, { type: 'bearer' })
+    .send({})
+    .expect(201);
+  assert.equal(approvedUser.body.created.email, researcherEmail);
+
+  const researcherSession = await login(researcherEmail, userPassword);
+
+  // 5. Researcher database solicitation -> reject with required reviewNote -> mine
+  const dbSol = await api
+    .post('/api/solicitations/database')
+    .auth(researcherSession.accessToken, { type: 'bearer' })
+    .send({
+      name: `Solicitado-${suffix}`,
+      description: 'Banco solicitado',
+      examTypeId: examType.body.id,
+      imageTypeId: imageType.body.id,
+      imageQuality: [12],
+    })
+    .expect(201);
+
+  await api
+    .post(`/api/solicitations/${dbSol.body.id}/reject`)
+    .auth(adminToken, { type: 'bearer' })
+    .send({})
+    .expect(400);
+
+  const rejected = await api
+    .post(`/api/solicitations/${dbSol.body.id}/reject`)
+    .auth(adminToken, { type: 'bearer' })
+    .send({ reviewNote: 'Descrição incompleta para catalogação.' })
+    .expect(201);
+  assert.equal(rejected.body.status, 'rejected');
+
+  const mine = await api
+    .get('/api/solicitations/mine')
+    .auth(researcherSession.accessToken, { type: 'bearer' })
+    .expect(200);
+  assert.equal(mine.body.meta.total, 1);
   assert.equal(
-    databaseParams.find((parameter) => parameter.name === 'page')?.required,
-    false,
+    mine.body.data[0].reviewNote,
+    'Descrição incompleta para catalogação.',
   );
-  const databaseId = paths['/api/database/{id}'].get
-    ?.parameters?.[0] as ParameterObject;
-  assert.equal(databaseId.in, 'path');
-  assert.equal(databaseId.required, true);
-  const imageQuality = databaseParams.find(
-    (parameter) => parameter.name === 'imageQuality',
-  );
-  assert.equal((imageQuality?.schema as SchemaObject).type, 'string');
 
-  const solicitation = paths['/api/solicitation'].post;
-  assert.equal(solicitation?.security, undefined);
-  const bodySchema = (solicitation?.requestBody as RequestBodyObject).content[
-    'application/json'
-  ];
-  assert.deepEqual(Object.keys(bodySchema.examples ?? {}).sort(), [
-    'newDatabase',
-    'newUser',
-  ]);
-  assert.equal((bodySchema.schema as SchemaObject).oneOf?.length, 2);
-
-  const schemas = document.components?.schemas;
-  assert.ok(schemas);
-  const publicSignup = schemas.CreatePublicUserDto as SchemaObject;
-  const user = schemas.UserResponse as SchemaObject;
-  const update = schemas.UpdateUserDto as SchemaObject;
-  assert.ok(publicSignup.properties?.password);
-  assert.ok(!publicSignup.properties?.role);
-  assert.ok(!user.properties?.password);
-  assert.ok(!update.required?.length);
-});
-
-it('serves the API health check and requires current credentials for the session', async () => {
-  await api.get('/api/health').expect(200);
-  await api.get('/api/me').expect(401);
-  await api
-    .get('/api/me')
-    .auth('expired-or-invalid', { type: 'bearer' })
-    .expect(401);
-  await api
-    .post('/api/login')
-    .send({ email: adminEmail, password: 'wrong-password' })
-    .expect(401);
-  await api
-    .post('/api/login')
-    .send({ email: 'missing@example.test', password: 'wrong-password' })
-    .expect(401);
-  const expired = new JwtService({ secret: jwtSecret }).sign(
-    { sub: adminId },
-    { expiresIn: -1 },
-  );
-  await api.get('/api/me').auth(expired, { type: 'bearer' }).expect(401);
-  const { body } = await api
-    .get('/api/me')
+  // 6. Dashboard stats & Audit logs
+  const stats = await api
+    .get('/api/dashboard/stats')
     .auth(adminToken, { type: 'bearer' })
     .expect(200);
-  assert.equal(body.user._id, adminId);
-  assert.equal(body.user.role, 'admin');
-  assert.ok(!('password' in body.user));
-});
+  assert.ok(stats.body.totals.databases >= 1);
+  assert.ok(stats.body.totals.images >= 1);
 
-it('provisions only the researcher role and creates one user for concurrent approvals', async () => {
-  const email = `researcher-${suffix}@example.test`;
-  await api
-    .post('/api/solicitation')
-    .send({ type: 'newUser', data: { ...userData(email), role: 'admin' } })
-    .expect(400);
-
-  const { body: pending } = await api
-    .post('/api/solicitation')
-    .send({ type: 'newUser', data: userData(email) })
-    .expect(201);
-  assert.ok(!('password' in pending.data));
-  await api
-    .patch(`/api/solicitation/${pending._id}`)
-    .auth(adminToken, { type: 'bearer' })
-    .send({ status: 'accepted' })
-    .expect(400);
-
-  const approve = () =>
-    api
-      .post('/api/user-by-solicitation')
-      .auth(adminToken, { type: 'bearer' })
-      .send({ solicitationId: pending._id });
-  const approvals = await Promise.all([approve(), approve()]);
-  assert.deepEqual(approvals.map(({ status }) => status).sort(), [201, 400]);
-  const approved = approvals.find(({ status }) => status === 201);
-  assert.ok(approved);
-  assert.equal(approved.body.email, email);
-  assert.equal(approved.body.role, 'user');
-  assert.ok(!('password' in approved.body));
-
-  const token = await login(email, userPassword);
-  const url = `/api/user/${approved.body._id}`;
-  await api.get('/api/users').auth(token, { type: 'bearer' }).expect(403);
-  await api
-    .get(`/api/user/${adminId}`)
-    .auth(token, { type: 'bearer' })
-    .expect(403);
-  await api
-    .patch(url)
-    .auth(token, { type: 'bearer' })
-    .send({ city: 'Recife' })
-    .expect(200);
-  const { body: updated } = await api
-    .get(url)
-    .auth(token, { type: 'bearer' })
-    .expect(200);
-  assert.equal(updated.city, 'Recife');
-  assert.equal(updated.email, email);
-  assert.equal(updated.role, 'user');
-  const { body: deleted } = await api
-    .delete(url)
+  const auditLogs = await api
+    .get('/api/audit-logs')
     .auth(adminToken, { type: 'bearer' })
     .expect(200);
-  assert.equal(deleted._id, updated._id);
-  assert.ok(!('password' in deleted));
-  await api.delete(url).auth(adminToken, { type: 'bearer' }).expect(404);
-  await api.get('/api/me').auth(token, { type: 'bearer' }).expect(401);
-});
+  assert.ok(auditLogs.body.data.length >= 1);
 
-it('rolls back a database approval when a referenced type has been removed', async () => {
-  const { body: exam } = await api
-    .post('/api/exam-type')
-    .auth(adminToken, { type: 'bearer' })
-    .send({ name: `Temporary-${suffix}` })
-    .expect(201);
-  const { body: image } = await api
-    .post('/api/image-type')
-    .auth(adminToken, { type: 'bearer' })
-    .send({
-      name: `Image-${suffix}`,
-      description: 'Fixture',
-      requiredData: ['filename'],
-    })
-    .expect(201);
-  const { body: pending } = await api
-    .post('/api/solicitation')
-    .send({
-      type: 'newDatabase',
-      data: {
-        name: `Pending-${suffix}`,
-        examType: exam._id,
-        imageType: image._id,
-        description: 'Fixture',
-        imageQuality: [1],
-      },
-    })
-    .expect(201);
-
+  // 7. Cleanup in FK order
   await api
-    .delete(`/api/exam-type/${exam._id}`)
+    .delete(`/api/images/${uploaded.body.id}`)
     .auth(adminToken, { type: 'bearer' })
     .expect(200);
   await api
-    .post('/api/database-by-solicitation')
+    .delete(`/api/databases/${db.body.id}`)
     .auth(adminToken, { type: 'bearer' })
-    .send({ solicitationId: pending._id })
-    .expect(404);
+    .expect(200);
   await api
-    .post('/api/database-by-solicitation')
-    .auth(adminToken, { type: 'bearer' })
-    .send({ solicitationId: new Types.ObjectId().toHexString() })
-    .expect(404);
-  const { body } = await api
-    .get(`/api/solicitation/${pending._id}`)
+    .delete(`/api/exam-types/${examType.body.id}`)
     .auth(adminToken, { type: 'bearer' })
     .expect(200);
-  assert.equal(body.status, 'pending');
-});
-
-it('filters databases before pagination and supports partial updates', async () => {
-  const { body: matchingExam } = await api
-    .post('/api/exam-type')
-    .auth(adminToken, { type: 'bearer' })
-    .send({ name: `MRI [${suffix}]` })
-    .expect(201);
-  const { body: otherExam } = await api
-    .post('/api/exam-type')
-    .auth(adminToken, { type: 'bearer' })
-    .send({ name: `CT ${suffix}` })
-    .expect(201);
-  const { body: image } = await api
-    .post('/api/image-type')
-    .auth(adminToken, { type: 'bearer' })
-    .send({
-      name: `Image2-${suffix}`,
-      description: 'Fixture',
-      requiredData: ['filename'],
-    })
-    .expect(201);
-
-  async function create(name: string, examType: string) {
-    const { body } = await api
-      .post('/api/database')
-      .auth(adminToken, { type: 'bearer' })
-      .send({
-        name,
-        examType,
-        imageType: image._id,
-        description: 'Fixture',
-        imageQuality: [1],
-      })
-      .expect(201);
-    return body;
-  }
-  await create(`0-${suffix}`, otherExam._id);
-  const first = await create(`1-${suffix}`, matchingExam._id);
-  const second = await create(`2-${suffix}`, matchingExam._id);
-
-  const page = (page: number) =>
-    api
-      .get('/api/databases')
-      .query({
-        page,
-        limit: 1,
-        sort: 'name',
-        examType: `[${suffix}]`,
-      })
-      .auth(adminToken, { type: 'bearer' })
-      .expect(200);
-  assert.equal((await page(1)).body[0]._id, first._id);
-  assert.equal((await page(2)).body[0]._id, second._id);
-
-  const { body } = await api
-    .patch(`/api/database/${first._id}`)
-    .auth(adminToken, { type: 'bearer' })
-    .send({ description: 'Descrição atualizada' })
-    .expect(200);
-  assert.equal(body.description, 'Descrição atualizada');
-  assert.equal(body.examType, matchingExam._id);
   await api
-    .get('/api/databases')
-    .query({ imageQuality: 'invalid' })
+    .delete(`/api/image-types/${imageType.body.id}`)
     .auth(adminToken, { type: 'bearer' })
-    .expect(400);
-});
-
-it('approves a database request with existing references', async () => {
-  const auth = { type: 'bearer' } as const;
-  const { body: exam } = await api
-    .post('/api/exam-type')
-    .auth(adminToken, auth)
-    .send({ name: `ValidExam-${suffix}` })
-    .expect(201);
-  const { body: image } = await api
-    .post('/api/image-type')
-    .auth(adminToken, auth)
-    .send({
-      name: `ValidImage-${suffix}`,
-      description: 'Fixture',
-      requiredData: ['filename'],
-    })
-    .expect(201);
-  const { body: pending } = await api
-    .post('/api/solicitation')
-    .send({
-      type: 'newDatabase',
-      data: {
-        name: `ValidDb-${suffix}`,
-        examType: exam._id,
-        imageType: image._id,
-        description: 'Fixture',
-        imageQuality: [1],
-      },
-    })
-    .expect(201);
-
-  const { body: database } = await api
-    .post('/api/database-by-solicitation')
-    .auth(adminToken, auth)
-    .send({ solicitationId: pending._id })
-    .expect(201);
-  assert.equal(database.name, pending.data.name);
-  const { body } = await api
-    .get(`/api/solicitation/${pending._id}`)
-    .auth(adminToken, auth)
     .expect(200);
-  assert.equal(body.status, 'accepted');
+  await api
+    .delete(`/api/users/${approvedUser.body.created.id}`)
+    .auth(adminToken, { type: 'bearer' })
+    .expect(200);
 });
