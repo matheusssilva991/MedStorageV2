@@ -30,6 +30,8 @@ Aplique as migrations do Prisma e inicie o backend e o frontend em terminais sep
 
 ```bash
 npm --prefix med-storage-back-v2 run prisma:deploy
+npm --prefix med-storage-back-v2 run build
+npm --prefix med-storage-back-v2 run seed   # opcional: popula usuários e acervo demo
 npm --prefix med-storage-back-v2 run start:dev
 npm --prefix med-storage-front-v2 run dev
 ```

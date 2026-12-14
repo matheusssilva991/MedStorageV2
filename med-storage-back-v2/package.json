@@ -17,6 +17,7 @@
     "test:e2e": "npm run build:test && node --test --test-isolation=none --test-timeout=20000 \"dist-test/test/**/*.e2e-spec.js\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
     "provision:admin": "node dist/cli/provision-admin.js",
+    "seed": "node dist/cli/seed.js",
     "build:test": "tsc -p tsconfig.test.json",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

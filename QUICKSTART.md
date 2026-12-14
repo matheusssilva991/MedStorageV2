@@ -32,6 +32,18 @@ docker compose exec -T backend npm run provision:admin < /caminho/para/administr
 
 Em caso de sucesso, o comando exibe `Administrador inicial provisionado.`.
 
+### Alternativa: popular dados iniciais de demonstração (Seeds)
+
+Para criar dados de exemplo completos (administrador, pesquisador, tipos de exame, tipos de imagem, bancos, imagens PNG e solicitações) de forma idempotente:
+
+```bash
+docker compose exec -T backend npm run seed
+```
+
+Credenciais geradas pelo seed:
+- **Administrador**: `admin@medstorage.local` / `Admin@123456`
+- **Pesquisador**: `pesquisador@medstorage.local` / `Pesquisador@123`
+
 ## 4. Operação e atualização
 
 ```bash
