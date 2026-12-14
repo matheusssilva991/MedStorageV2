@@ -1,67 +1,72 @@
-import {
-  ApiHideProperty,
-  ApiProperty,
-  ApiPropertyOptional,
-} from '@nestjs/swagger';
-import { objectIdSchema } from '../../../docs/api-endpoint';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayNotEmpty,
   IsArray,
-  IsNumber,
-  IsEmpty,
-  IsMongoId,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
+  IsUUID,
+  MaxLength,
+  Min,
 } from 'class-validator';
-import { Types } from 'mongoose';
+import {
+  EmptyStringToUndefined,
+  SAFE_URL_OPTIONS,
+  TrimString,
+} from '../../../common/validation/validation.helpers';
+import { uuidSchema } from '../../../docs/api-endpoint';
 
 export class CreateDatabaseDto {
+  @TrimString()
   @IsString({ message: 'Nome do banco de imagens deve ser uma string.' })
   @IsNotEmpty({ message: 'Nome do banco de imagens é obrigatório.' })
-  @ApiProperty()
+  @MaxLength(150, {
+    message: 'Nome do banco de imagens deve ter no máximo 150 caracteres.',
+  })
+  @ApiProperty({ maxLength: 150 })
   name: string;
 
-  @IsMongoId({ message: 'Tipo de exame deve ser um id válido.' })
+  @IsUUID('4', { message: 'Tipo de exame deve ser um UUID válido.' })
   @IsNotEmpty({ message: 'Tipo de exame é obrigatório.' })
-  @ApiProperty(objectIdSchema)
-  examType: Types.ObjectId;
+  @ApiProperty(uuidSchema)
+  examTypeId: string;
 
+  @TrimString()
   @IsString({ message: 'Descrição deve ser uma string.' })
   @IsNotEmpty({ message: 'Descrição é obrigatória.' })
-  @ApiProperty()
+  @MaxLength(2000, {
+    message: 'Descrição deve ter no máximo 2000 caracteres.',
+  })
+  @ApiProperty({ maxLength: 2000 })
   description: string;
 
   @IsArray({ message: 'Qualidade da imagem deve ser um array.' })
-  @ArrayNotEmpty({ message: 'Qualidades das imagens é obrigatório.' })
-  @IsNumber({}, { each: true })
+  @ArrayNotEmpty({ message: 'Informe pelo menos uma qualidade de imagem.' })
+  @IsInt({ each: true, message: 'Cada qualidade deve ser um número inteiro.' })
+  @Min(0, { each: true, message: 'Qualidade deve ser maior ou igual a zero.' })
   @ApiProperty({ type: [Number], minItems: 1, example: [1, 2] })
-  imageQuality: Array<number>;
+  imageQuality: number[];
 
-  @IsMongoId({ message: 'Tipo de imagem deve ser um id válido.' })
+  @IsUUID('4', { message: 'Tipo de imagem deve ser um UUID válido.' })
   @IsNotEmpty({ message: 'Tipo de imagem é obrigatório.' })
-  @ApiProperty(objectIdSchema)
-  imageType: Types.ObjectId;
+  @ApiProperty(uuidSchema)
+  imageTypeId: string;
 
-  @IsString({ message: 'Url deve ser uma string.' })
-  @IsOptional({ message: 'Url é opcional.' })
-  @ApiPropertyOptional()
-  url: string;
+  @EmptyStringToUndefined()
+  @IsOptional()
+  @IsUrl(SAFE_URL_OPTIONS, {
+    message: 'URL deve usar o protocolo HTTP ou HTTPS.',
+  })
+  @MaxLength(500, { message: 'URL deve ter no máximo 500 caracteres.' })
+  @ApiPropertyOptional({ maxLength: 500 })
+  url?: string;
 
+  @IsOptional()
+  @TrimString()
   @IsString({ message: 'Caminho do banco de imagens deve ser uma string.' })
-  @IsOptional({ message: 'Caminho do banco de imagens é opcional.' })
-  @ApiPropertyOptional()
-  path: string;
-
-  @IsEmpty({ message: 'As imagens é vazio.' })
-  @ApiHideProperty()
-  images: Array<object>;
-
-  @IsEmpty({ message: 'Data de criação é gerada automaticamente.' })
-  @ApiHideProperty()
-  createdAt: Date;
-
-  @IsEmpty({ message: 'Data de atualização é gerada automaticamente.' })
-  @ApiHideProperty()
-  updatedAt: Date;
+  @MaxLength(500, { message: 'Caminho deve ter no máximo 500 caracteres.' })
+  @ApiPropertyOptional({ maxLength: 500 })
+  path?: string;
 }

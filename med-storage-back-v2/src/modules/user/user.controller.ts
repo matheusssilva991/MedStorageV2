@@ -1,129 +1,129 @@
-import { ApiTags } from '@nestjs/swagger';
-import { ApiEndpoint } from '../../docs/api-endpoint';
-import { UserResponse } from '../../docs/api-responses';
 import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Patch,
   Post,
   Query,
-  Req,
-  ForbiddenException,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
-import { Types } from 'mongoose';
-import { Roles } from '../../decorators/role.decorator';
-import { UserRole } from '../../enum/userRole.enum';
-import { JwtAuthGuard } from '../../guards/auth.guard';
-import { RolesGuard } from '../../guards/role.guard';
-import { UserHeader } from '../../types/user-header';
-import { ParamID } from '../../decorators/params-id.decorator';
-import { CreateUserBySolicitationDto } from './dto/create-user-by-solicitation.dto';
+import { ApiTags } from '@nestjs/swagger';
+import { ClientIp } from '../../common/decorators/client-ip.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { ParamUUID } from '../../common/decorators/param-uuid.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { UserRole } from '../../common/enums/user-role.enum';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import type { SessionUser } from '../../common/types/session-user';
+import { ApiAuthenticated, ApiEndpoint } from '../../docs/api-endpoint';
+import { PaginatedApiResponse, UserResponse } from '../../docs/api-responses';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserFilterDto } from './dto/user-filter.dto';
 import { UserService } from './user.service';
 
+const PaginatedUsersResponse = PaginatedApiResponse(UserResponse);
+
 @ApiTags('Usuários')
-@Controller('api')
+@Controller('api/users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
-  @Post('user')
-  @Roles(UserRole.Admin)
+  @Post()
+  @Roles(UserRole.admin)
   @ApiEndpoint('Cadastrar usuário', UserResponse, {
     created: true,
-    errors: { 400: 'Dados inválidos ou e-mail já cadastrado.' },
-  })
-  async create(@Body() createUserDto: CreateUserDto) {
-    return await this.userService.create(createUserDto);
-  }
-
-  @Roles(UserRole.Admin)
-  @Post('user-by-solicitation')
-  @ApiEndpoint('Aprovar solicitação de pesquisador', UserResponse, {
-    created: true,
-    description: 'O cadastro aprovado recebe o papel user.',
     errors: {
-      400: 'Solicitação inválida, já atendida ou e-mail em uso.',
-      404: 'Solicitação não encontrada.',
+      400: 'Dados inválidos.',
+      409: 'E-mail já cadastrado.',
     },
   })
-  async createBySolicitation(
-    @Body() createUserBySolicitationDto: CreateUserBySolicitationDto,
+  @ApiAuthenticated([UserRole.admin])
+  async create(
+    @Body() createUserDto: CreateUserDto,
+    @CurrentUser() actor: SessionUser,
+    @ClientIp() ipAddress?: string,
   ) {
-    return await this.userService.createBySolicitation(
-      createUserBySolicitationDto,
-    );
+    return this.userService.create(createUserDto, { actor, ipAddress });
   }
 
-  @Get('users')
-  @Roles(UserRole.Admin)
-  @ApiEndpoint('Listar usuários', UserResponse, {
-    array: true,
+  @Get()
+  @Roles(UserRole.admin)
+  @ApiEndpoint('Listar usuários', PaginatedUsersResponse, {
     errors: { 400: 'Filtros, paginação ou ordenação inválidos.' },
   })
+  @ApiAuthenticated([UserRole.admin])
   async findAll(@Query() query: UserFilterDto) {
-    if (Object.keys(query).length) {
-      return await this.userService.findAllWithFilter(query);
-    }
-    return await this.userService.findAll();
+    return this.userService.findAll(query);
   }
 
-  @Get('user/:id')
-  @Roles(UserRole.Admin, UserRole.User)
+  @Get(':id')
+  @Roles(UserRole.admin, UserRole.user)
   @ApiEndpoint('Consultar perfil de usuário', UserResponse, {
     id: true,
-    description: 'Pesquisadores têm acesso ao próprio perfil.',
+    description: 'Pesquisadores têm acesso apenas ao próprio perfil.',
     errors: { 404: 'Registro não encontrado.' },
   })
-  async findOne(@ParamID() id: Types.ObjectId, @Req() req: Request) {
-    this.requireSelfOrAdmin(req.user as UserHeader, id);
-    return await this.userService.findOne(id);
+  @ApiAuthenticated([UserRole.admin, UserRole.user])
+  async findOne(@ParamUUID() id: string, @CurrentUser() user: SessionUser) {
+    this.requireSelfOrAdmin(user, id);
+    return this.userService.findOne(id);
   }
 
-  @Patch('user/:id')
-  @Roles(UserRole.Admin, UserRole.User)
+  @Patch(':id')
+  @Roles(UserRole.admin, UserRole.user)
   @ApiEndpoint('Atualizar parcialmente um perfil', UserResponse, {
     id: true,
     description:
       'Pesquisadores podem editar o próprio perfil. A alteração de papel exige um administrador.',
     errors: {
-      400: 'Identificador ou dados inválidos ou e-mail em uso.',
+      400: 'Identificador ou dados inválidos.',
+      404: 'Registro não encontrado.',
+      409: 'E-mail já cadastrado.',
+    },
+  })
+  @ApiAuthenticated([UserRole.admin, UserRole.user])
+  async update(
+    @ParamUUID() id: string,
+    @Body() updateUserDto: UpdateUserDto,
+    @CurrentUser() actor: SessionUser,
+    @ClientIp() ipAddress?: string,
+  ) {
+    this.requireSelfOrAdmin(actor, id);
+    if (actor.role !== UserRole.admin) {
+      delete updateUserDto.role;
+    }
+
+    return this.userService.update(id, updateUserDto, { actor, ipAddress });
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.admin)
+  @ApiEndpoint('Excluir usuário', UserResponse, {
+    id: true,
+    errors: {
+      400: 'Não é possível excluir a própria conta ou o último administrador.',
       404: 'Registro não encontrado.',
     },
   })
-  async update(
-    @ParamID() id: Types.ObjectId,
-    @Body() updateUserDto: UpdateUserDto,
-    @Req() req: Request,
+  @ApiAuthenticated([UserRole.admin])
+  async remove(
+    @ParamUUID() id: string,
+    @CurrentUser() actor: SessionUser,
+    @ClientIp() ipAddress?: string,
   ) {
-    const user = req.user as UserHeader;
-    this.requireSelfOrAdmin(user, id);
-    if (user.role === UserRole.User) delete updateUserDto.role;
-
-    return await this.userService.update(id, updateUserDto);
+    return this.userService.remove(id, { actor, ipAddress });
   }
 
-  private requireSelfOrAdmin(user: UserHeader, id: Types.ObjectId) {
-    if (user.role !== UserRole.Admin && !user._id.equals(id)) {
+  private requireSelfOrAdmin(user: SessionUser, targetId: string) {
+    if (user.role !== UserRole.admin && user.id !== targetId) {
       throw new ForbiddenException(
         'Você não tem permissão para acessar este perfil.',
       );
     }
-  }
-
-  @Delete('user/:id')
-  @Roles(UserRole.Admin)
-  @ApiEndpoint('Excluir usuário', UserResponse, {
-    id: true,
-    errors: { 404: 'Registro não encontrado.' },
-  })
-  async remove(@ParamID() id: Types.ObjectId) {
-    return await this.userService.remove(id);
   }
 }

@@ -1,82 +1,90 @@
-import {
-  ApiHideProperty,
-  ApiProperty,
-  ApiPropertyOptional,
-} from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
-  IsEmpty,
   IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsStrongPassword,
+  IsUrl,
+  MaxLength,
 } from 'class-validator';
-import { UserRole } from '../../../enum/userRole.enum';
+import { UserRole } from '../../../common/enums/user-role.enum';
+import {
+  EmptyStringToUndefined,
+  NormalizeEmail,
+  SAFE_URL_OPTIONS,
+  STRONG_PASSWORD_OPTIONS,
+  TrimString,
+} from '../../../common/validation/validation.helpers';
 
 export class CreateUserDto {
+  @TrimString()
   @IsString({ message: 'Nome deve ser uma string.' })
   @IsNotEmpty({ message: 'Nome é obrigatório.' })
-  @ApiProperty()
+  @MaxLength(150, { message: 'Nome deve ter no máximo 150 caracteres.' })
+  @ApiProperty({ maxLength: 150 })
   name: string;
 
+  @NormalizeEmail()
   @IsEmail({}, { message: 'E-mail inválido.' })
   @IsNotEmpty({ message: 'E-mail é obrigatório.' })
-  @ApiProperty({ format: 'email' })
+  @MaxLength(255, { message: 'E-mail deve ter no máximo 255 caracteres.' })
+  @ApiProperty({ format: 'email', maxLength: 255 })
   email: string;
 
   @IsString({ message: 'Senha deve ser uma string.' })
   @IsNotEmpty({ message: 'Senha é obrigatória.' })
-  @IsStrongPassword(
-    {
-      minLength: 8,
-      minLowercase: 1,
-      minUppercase: 1,
-    },
-    { message: 'Senha é fraca.' },
-  )
+  @MaxLength(128, { message: 'Senha deve ter no máximo 128 caracteres.' })
+  @IsStrongPassword(STRONG_PASSWORD_OPTIONS, {
+    message:
+      'A senha deve ter no mínimo 8 caracteres, incluindo maiúscula, minúscula, número e símbolo.',
+  })
   @ApiProperty({
     format: 'password',
     minLength: 8,
+    maxLength: 128,
     writeOnly: true,
     description: 'Inclua letras maiúsculas e minúsculas, número e símbolo.',
   })
   password: string;
 
+  @TrimString()
   @IsString({ message: 'Instituição deve ser uma string.' })
   @IsNotEmpty({ message: 'Instituição é obrigatória.' })
-  @ApiProperty()
+  @MaxLength(200, { message: 'Instituição deve ter no máximo 200 caracteres.' })
+  @ApiProperty({ maxLength: 200 })
   institution: string;
 
+  @TrimString()
   @IsString({ message: 'País deve ser uma string.' })
   @IsNotEmpty({ message: 'País é obrigatório.' })
-  @ApiProperty()
+  @MaxLength(100, { message: 'País deve ter no máximo 100 caracteres.' })
+  @ApiProperty({ maxLength: 100 })
   country: string;
 
+  @EmptyStringToUndefined()
+  @IsOptional()
   @IsString({ message: 'Cidade deve ser uma string.' })
-  @IsOptional({ message: 'Cidade é opcional.' })
-  @ApiPropertyOptional()
-  city: string;
+  @MaxLength(150, { message: 'Cidade deve ter no máximo 150 caracteres.' })
+  @ApiPropertyOptional({ maxLength: 150 })
+  city?: string;
 
-  @IsString({ message: 'Lattes deve ser uma string.' })
-  @IsOptional({ message: 'Link do lattes é opcional.' })
-  @ApiPropertyOptional()
-  lattes: string;
+  @EmptyStringToUndefined()
+  @IsOptional()
+  @IsUrl(SAFE_URL_OPTIONS, {
+    message: 'Link do Lattes deve ser uma URL HTTP/HTTPS válida.',
+  })
+  @MaxLength(300, { message: 'Link do Lattes deve ter no máximo 300 caracteres.' })
+  @ApiPropertyOptional({ maxLength: 300, example: 'https://lattes.cnpq.br/0000000000000000' })
+  lattes?: string;
 
+  @IsOptional()
   @IsEnum(UserRole, { message: 'Cargo do usuário é inválido.' })
-  @IsOptional({ message: 'Cargo do usuário é opcional.' })
   @ApiPropertyOptional({
     enum: UserRole,
     enumName: 'UserRole',
-    default: UserRole.User,
+    default: UserRole.user,
   })
-  role: UserRole;
-
-  @IsEmpty({ message: 'Data de criação é gerada automaticamente.' })
-  @ApiHideProperty()
-  createdAt: Date;
-
-  @IsEmpty({ message: 'Data de atualização é gerada automaticamente.' })
-  @ApiHideProperty()
-  updatedAt: Date;
+  role?: UserRole;
 }

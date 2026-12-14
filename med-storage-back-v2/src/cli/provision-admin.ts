@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -43,7 +43,7 @@ async function provisionAdmin() {
 
 void provisionAdmin().catch((error: unknown) => {
   const message =
-    error instanceof BadRequestException
+    error instanceof BadRequestException || error instanceof ConflictException
       ? error.message
       : 'Falha ao provisionar o administrador.';
   process.stderr.write(message + '\n');

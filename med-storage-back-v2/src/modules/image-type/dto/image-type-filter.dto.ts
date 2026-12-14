@@ -1,11 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
-import { ListQuery } from '../../../list-query';
+import { ListQueryDto } from '../../../common/pagination/list-query';
+import { TrimString } from '../../../common/validation/validation.helpers';
 
-export class ImageTypeFilterDto extends ListQuery {
+export class ImageTypeFilterDto extends ListQueryDto {
+  @IsOptional()
+  @TrimString()
   @IsString()
   @MaxLength(200)
-  @IsOptional({ message: 'Nome é opcional.' })
   @ApiPropertyOptional({ maxLength: 200 })
   name?: string;
 }

@@ -7,12 +7,12 @@ import {
   ApiProperty,
   ApiResponse,
 } from '@nestjs/swagger';
-import { UserRole } from '../enum/userRole.enum';
+import { UserRole } from '../common/enums/user-role.enum';
 
-export const objectIdSchema = {
+export const uuidSchema = {
   type: 'string',
-  pattern: '^[a-fA-F0-9]{24}$',
-  example: '507f1f77bcf86cd799439011',
+  format: 'uuid',
+  example: '550e8400-e29b-41d4-a716-446655440000',
 } as const;
 
 class ApiError {
@@ -38,22 +38,30 @@ function documentErrors(errors: ErrorResponses) {
 
 export function ApiEndpoint(
   summary: string,
-  response: Type<unknown>,
+  response?: Type<unknown>,
   options: {
     description?: string;
     created?: boolean;
     array?: boolean;
-    id?: boolean;
+    id?: boolean | string;
     errors?: ErrorResponses;
   } = {},
 ) {
   const decorators = [
     ApiOperation({ summary, description: options.description }),
-    ApiResponse({
-      status: options.created ? HttpStatus.CREATED : HttpStatus.OK,
-      type: response,
-      isArray: options.array,
-    }),
+    ...(response
+      ? [
+          ApiResponse({
+            status: options.created ? HttpStatus.CREATED : HttpStatus.OK,
+            type: response,
+            isArray: options.array,
+          }),
+        ]
+      : [
+          ApiResponse({
+            status: options.created ? HttpStatus.CREATED : HttpStatus.OK,
+          }),
+        ]),
     ...documentErrors({
       ...(options.id && {
         [HttpStatus.BAD_REQUEST]: 'Identificador ou dados inválidos.',
@@ -64,7 +72,11 @@ export function ApiEndpoint(
 
   if (options.id) {
     decorators.push(
-      ApiParam({ name: 'id', required: true, schema: objectIdSchema }),
+      ApiParam({
+        name: typeof options.id === 'string' ? options.id : 'id',
+        required: true,
+        schema: uuidSchema,
+      }),
     );
   }
 

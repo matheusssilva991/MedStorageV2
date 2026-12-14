@@ -1,140 +1,259 @@
-import {
-  ApiExtraModels,
-  ApiProperty,
-  ApiPropertyOptional,
-  getSchemaPath,
-  OmitType,
-} from '@nestjs/swagger';
-import { SolicitationStatus } from '../enum/solicitationStatus.enum';
-import { SolicitationType } from '../enum/solicitationType.enum';
-import { UserRole } from '../enum/userRole.enum';
-import { CreateDatabaseDto } from '../modules/database/dto/create-database.dto';
-import { CreatePublicUserDto } from '../modules/user/dto/create-public-user.dto';
-import { objectIdSchema } from './api-endpoint';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PaginationMetaDto } from '../common/pagination/list-query';
+import { AuditAction } from '../common/enums/audit-action.enum';
+import { SolicitationStatus } from '../common/enums/solicitation-status.enum';
+import { SolicitationType } from '../common/enums/solicitation-type.enum';
+import { UserRole } from '../common/enums/user-role.enum';
+import { uuidSchema } from './api-endpoint';
 
-class RecordTimestamps {
-  @ApiPropertyOptional({ format: 'date-time' })
-  createdAt?: string;
+class BaseRecordResponse {
+  @ApiProperty(uuidSchema)
+  id: string;
 
-  @ApiPropertyOptional({ format: 'date-time' })
-  updatedAt?: string;
+  @ApiProperty({ format: 'date-time' })
+  createdAt: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updatedAt: string;
 }
 
-class MongoRecord extends RecordTimestamps {
-  @ApiProperty(objectIdSchema)
-  _id: string;
+export class UserSummaryResponse {
+  @ApiProperty(uuidSchema)
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ format: 'email' })
+  email: string;
 }
 
-class PublicUserData extends OmitType(CreatePublicUserDto, [
-  'password',
-] as const) {}
+export class UserResponse extends BaseRecordResponse {
+  @ApiProperty()
+  name: string;
 
-class SessionUser extends PublicUserData {
-  @ApiProperty(objectIdSchema)
-  _id: string;
+  @ApiProperty({ format: 'email' })
+  email: string;
+
+  @ApiProperty()
+  institution: string;
+
+  @ApiProperty()
+  country: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  city?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  lattes?: string | null;
 
   @ApiProperty({ enum: UserRole, enumName: 'UserRole' })
   role: UserRole;
 }
 
-export class UserResponse extends SessionUser {
-  @ApiPropertyOptional({ format: 'date-time' })
-  createdAt?: string;
-
-  @ApiPropertyOptional({ format: 'date-time' })
-  updatedAt?: string;
-}
-
-export class SessionResponse {
-  @ApiProperty({ example: 'success' })
-  message: string;
-
-  @ApiProperty({ type: SessionUser })
-  user: SessionUser;
-}
-
-export class LoginResponse {
-  @ApiProperty({ example: 'success' })
-  message: string;
-
-  @ApiProperty({
-    description:
-      'JWT de acesso. Use no cabeçalho Authorization com o esquema Bearer.',
-  })
+export class AuthTokensResponse {
+  @ApiProperty()
   accessToken: string;
+
+  @ApiProperty({ type: UserResponse })
+  user: UserResponse;
+}
+
+export class OkResponse {
+  @ApiProperty({ example: true })
+  ok: boolean;
 }
 
 export class HealthResponse {
   @ApiProperty({ example: 'ok' })
   status: string;
 
+  @ApiProperty({ example: 'up' })
+  database: string;
+
   @ApiProperty({ format: 'date-time' })
   timestamp: string;
 }
 
-export class ExamTypeResponse extends MongoRecord {
+export class ExamTypeResponse extends BaseRecordResponse {
   @ApiProperty()
   name: string;
+
+  @ApiPropertyOptional({ example: 0 })
+  databaseCount?: number;
 }
 
-export class ImageTypeResponse extends ExamTypeResponse {
+export class ImageTypeResponse extends BaseRecordResponse {
+  @ApiProperty()
+  name: string;
+
   @ApiProperty()
   description: string;
 
   @ApiProperty({ type: [String] })
   requiredData: string[];
 
-  @ApiPropertyOptional({ type: [String] })
-  optionalData?: string[];
+  @ApiProperty({ type: [String] })
+  optionalData: string[];
+
+  @ApiPropertyOptional({ example: 0 })
+  databaseCount?: number;
 }
 
-export class DatabaseRequestData extends OmitType(CreateDatabaseDto, [
-  'images',
-  'createdAt',
-  'updatedAt',
-] as const) {}
+export class DatabaseResponse extends BaseRecordResponse {
+  @ApiProperty()
+  name: string;
 
-export class DatabaseResponse extends DatabaseRequestData {
-  @ApiProperty(objectIdSchema)
-  _id: string;
+  @ApiProperty()
+  description: string;
 
-  @ApiPropertyOptional({ format: 'date-time' })
-  createdAt?: string;
+  @ApiProperty({ type: [Number] })
+  imageQuality: number[];
 
-  @ApiPropertyOptional({ format: 'date-time' })
-  updatedAt?: string;
+  @ApiProperty()
+  url: string;
 
-  @ApiPropertyOptional({
-    type: 'array',
-    items: { type: 'object', additionalProperties: true },
-  })
-  images?: object[];
+  @ApiProperty()
+  path: string;
+
+  @ApiProperty(uuidSchema)
+  examTypeId: string;
+
+  @ApiProperty(uuidSchema)
+  imageTypeId: string;
+
+  @ApiPropertyOptional({ type: ExamTypeResponse })
+  examType?: ExamTypeResponse;
+
+  @ApiPropertyOptional({ type: ImageTypeResponse })
+  imageType?: ImageTypeResponse;
+
+  @ApiPropertyOptional({ example: 0 })
+  imageCount?: number;
 }
 
-export class DatabaseDetailsResponse extends OmitType(DatabaseResponse, [
-  'examType',
-  'imageType',
-] as const) {
-  @ApiProperty({ type: ExamTypeResponse, nullable: true })
-  examType: ExamTypeResponse | null;
+export class MedicalImageResponse extends BaseRecordResponse {
+  @ApiProperty(uuidSchema)
+  databaseId: string;
 
-  @ApiProperty({ type: ImageTypeResponse, nullable: true })
-  imageType: ImageTypeResponse | null;
+  @ApiPropertyOptional({ ...uuidSchema, nullable: true })
+  uploadedById?: string | null;
+
+  @ApiProperty()
+  originalName: string;
+
+  @ApiProperty()
+  mimeType: string;
+
+  @ApiProperty()
+  sizeBytes: number;
+
+  @ApiProperty()
+  sha256: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  quality?: number | null;
+
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  metadata: Record<string, unknown>;
 }
 
-@ApiExtraModels(PublicUserData, DatabaseRequestData)
-export class SolicitationResponse extends MongoRecord {
+export class SolicitationResponse extends BaseRecordResponse {
   @ApiProperty({ enum: SolicitationType, enumName: 'SolicitationType' })
   type: SolicitationType;
 
   @ApiProperty({ enum: SolicitationStatus, enumName: 'SolicitationStatus' })
   status: SolicitationStatus;
 
-  @ApiProperty({
-    oneOf: [
-      { $ref: getSchemaPath(PublicUserData) },
-      { $ref: getSchemaPath(DatabaseRequestData) },
-    ],
-  })
-  data: PublicUserData | DatabaseRequestData;
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  data: Record<string, unknown>;
+
+  @ApiPropertyOptional({ ...uuidSchema, nullable: true })
+  requesterId?: string | null;
+
+  @ApiPropertyOptional({ ...uuidSchema, nullable: true })
+  reviewedById?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  reviewNote?: string | null;
+
+  @ApiPropertyOptional({ format: 'date-time', nullable: true })
+  reviewedAt?: string | null;
+
+  @ApiPropertyOptional({ type: UserSummaryResponse, nullable: true })
+  requester?: UserSummaryResponse | null;
+
+  @ApiPropertyOptional({ type: UserSummaryResponse, nullable: true })
+  reviewedBy?: UserSummaryResponse | null;
+}
+
+export class ApproveSolicitationResponse {
+  @ApiProperty({ type: SolicitationResponse })
+  solicitation: SolicitationResponse;
+
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  created: Record<string, unknown>;
+}
+
+export class AuditLogResponse {
+  @ApiProperty(uuidSchema)
+  id: string;
+
+  @ApiPropertyOptional({ ...uuidSchema, nullable: true })
+  actorId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  actorEmail?: string | null;
+
+  @ApiProperty({ enum: AuditAction, enumName: 'AuditAction' })
+  action: AuditAction;
+
+  @ApiProperty()
+  entityType: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  entityId?: string | null;
+
+  @ApiPropertyOptional({ type: 'object', additionalProperties: true, nullable: true })
+  details?: Record<string, unknown> | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  ipAddress?: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt: string;
+}
+
+export class DashboardStatsResponse {
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  totals: Record<string, number>;
+
+  @ApiProperty({ type: 'array', items: { type: 'object', additionalProperties: true } })
+  databasesByExamType: Array<{ id: string; name: string; count: number }>;
+
+  @ApiProperty({ type: 'array', items: { type: 'object', additionalProperties: true } })
+  databasesByImageType: Array<{ id: string; name: string; count: number }>;
+
+  @ApiProperty({ type: [DatabaseResponse] })
+  recentDatabases: DatabaseResponse[];
+
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  mySolicitations: { pending: number; accepted: number; rejected: number };
+
+  @ApiPropertyOptional({ type: [AuditLogResponse] })
+  recentAuditLogs?: AuditLogResponse[];
+}
+
+export function PaginatedApiResponse<T>(itemClass: new () => T) {
+  class PaginatedDto {
+    @ApiProperty({ type: [itemClass] })
+    data: T[];
+
+    @ApiProperty({ type: PaginationMetaDto })
+    meta: PaginationMetaDto;
+  }
+  Object.defineProperty(PaginatedDto, 'name', {
+    value: `Paginated${itemClass.name}`,
+  });
+  return PaginatedDto;
 }

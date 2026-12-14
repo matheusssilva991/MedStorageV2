@@ -1,204 +1,254 @@
 import {
-  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { plainToInstance } from 'class-transformer';
-import { validate } from 'class-validator';
+import { Prisma } from '@prisma/client';
+import { AuditAction } from '../../common/enums/audit-action.enum';
 import {
-  ClientSession,
-  Connection,
-  Model,
-  QueryFilter,
-  Types,
-  mongo,
-} from 'mongoose';
-import { SolicitationType } from '../../enum/solicitationType.enum';
-import { listOptions, literalSearch } from '../../list-query';
-import { ExamType } from '../exam-type/schema/exam-type.entity';
-import { ImageType } from '../image-type/schema/image-type.entity';
-import { approveSolicitation } from '../solicitation/approve-solicitation';
-import { Solicitation } from '../solicitation/schema/solicitation.schema';
-import { CreateDatabaseBySolicitationDto } from './dto/create-database-by-solicitation.dto';
+  buildPaginatedResponse,
+  getPaginationParams,
+  parseSort,
+} from '../../common/pagination/list-query';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { ImageStorageService } from '../image/image-storage.service';
+import type { AuditContext } from '../user/user.service';
 import { CreateDatabaseDto } from './dto/create-database.dto';
 import { DatabaseFilterDto } from './dto/database-filter.dto';
 import { UpdateDatabaseDto } from './dto/update-database.dto';
-import { matchDatabaseReferences } from './database-references';
-import { Database } from './schema/database.entity';
+
+const DATABASE_INCLUDE = {
+  examType: true,
+  imageType: true,
+  _count: { select: { images: true } },
+} satisfies Prisma.DatabaseInclude;
 
 @Injectable()
 export class DatabaseService {
   constructor(
-    @InjectModel('database') private readonly databaseModel: Model<Database>,
-    @InjectModel('solicitation')
-    private readonly solicitationModel: Model<Solicitation>,
-    @InjectModel('examType') private readonly examTypeModel: Model<ExamType>,
-    @InjectModel('imageType') private readonly imageTypeModel: Model<ImageType>,
-    @InjectConnection() private readonly connection: Connection,
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+    private readonly imageStorage: ImageStorageService,
   ) {}
 
-  async create(data: CreateDatabaseDto, session?: ClientSession) {
-    await this.databaseAlreadyExists(data.name, session);
-    await this.validateTypes(data, session);
+  async create(data: CreateDatabaseDto, context: AuditContext = {}) {
+    await this.assertNameAvailable(data.name);
+    await this.validateTypeReferences(data.examTypeId, data.imageTypeId);
 
-    try {
-      return await new this.databaseModel(data).save({ session });
-    } catch (error) {
-      this.handleSaveError(error);
-    }
+    const created = await this.prisma.database.create({
+      data: {
+        name: data.name,
+        description: data.description,
+        imageQuality: Array.from(new Set(data.imageQuality)).sort((a, b) => a - b),
+        examTypeId: data.examTypeId,
+        imageTypeId: data.imageTypeId,
+        url: data.url ?? '',
+        path: data.path ?? '',
+      },
+      include: DATABASE_INCLUDE,
+    });
+
+    await this.auditService.log({
+      actorId: context.actor?.id ?? null,
+      actorEmail: context.actor?.email ?? null,
+      action: AuditAction.DATABASE_CREATED,
+      entityType: 'database',
+      entityId: created.id,
+      details: { name: created.name },
+      ipAddress: context.ipAddress,
+    });
+
+    return this.mapResponse(created);
   }
 
-  createBySolicitation({ solicitationId }: CreateDatabaseBySolicitationDto) {
-    return approveSolicitation(
-      this.connection,
-      this.solicitationModel,
-      solicitationId,
-      SolicitationType.NewDatabase,
-      async (
-        { name, description, examType, imageType, imageQuality, url, path },
-        session,
-      ) => {
-        const data = plainToInstance(CreateDatabaseDto, {
-          name,
-          description,
-          examType,
-          imageType,
-          imageQuality,
-          url,
-          path,
-        });
-        if ((await validate(data)).length) {
-          throw new BadRequestException(
-            'Dados da solicitação de banco de imagens inválidos.',
-          );
-        }
-        return this.create(data, session);
-      },
+  async findAll(query: DatabaseFilterDto) {
+    const where: Prisma.DatabaseWhereInput = {};
+
+    if (query.name) {
+      where.name = { contains: query.name, mode: 'insensitive' };
+    }
+    if (query.description) {
+      where.description = { contains: query.description, mode: 'insensitive' };
+    }
+    if (query.imageQuality?.length) {
+      where.imageQuality = { hasSome: query.imageQuality };
+    }
+    if (query.examTypeId) {
+      where.examTypeId = query.examTypeId;
+    } else if (query.examType) {
+      where.examType = {
+        name: { contains: query.examType, mode: 'insensitive' },
+      };
+    }
+    if (query.imageTypeId) {
+      where.imageTypeId = query.imageTypeId;
+    } else if (query.imageType) {
+      where.imageType = {
+        name: { contains: query.imageType, mode: 'insensitive' },
+      };
+    }
+
+    const { page, limit, skip, take } = getPaginationParams(query);
+    const orderBy = parseSort(query.sort, 'createdAt', [
+      'name',
+      'description',
+      'createdAt',
+      'updatedAt',
+    ]);
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.database.findMany({
+        where,
+        orderBy,
+        skip,
+        take,
+        include: DATABASE_INCLUDE,
+      }),
+      this.prisma.database.count({ where }),
+    ]);
+
+    return buildPaginatedResponse(
+      items.map((item) => this.mapResponse(item)),
+      total,
+      page,
+      limit,
     );
   }
 
-  findAll() {
-    return this.databaseModel
-      .find()
-      .populate('examType')
-      .populate('imageType')
-      .sort({ createdAt: 1, _id: 1 })
-      .exec();
-  }
-
-  async findAllWithFilter(query: DatabaseFilterDto) {
-    const filter: QueryFilter<Database> = {};
-    if (query.name) filter.name = literalSearch(query.name);
-    if (query.description)
-      filter.description = literalSearch(query.description);
-    if (query.imageQuality?.length)
-      filter.imageQuality = { $in: query.imageQuality };
-    const references: QueryFilter<Database>[] = [];
-    if (query.examType) {
-      const ids = await this.examTypeModel.distinct('_id', {
-        name: literalSearch(query.examType),
-      });
-      references.push(matchDatabaseReferences('examType', ids));
-    }
-    if (query.imageType) {
-      const ids = await this.imageTypeModel.distinct('_id', {
-        name: literalSearch(query.imageType),
-      });
-      references.push(matchDatabaseReferences('imageType', ids));
-    }
-
-    if (references.length) filter.$and = references;
-
-    return this.databaseModel
-      .find(
-        filter,
-        null,
-        listOptions(query, 'createdAt', [
-          'name',
-          'description',
-          'createdAt',
-          'updatedAt',
-        ]),
-      )
-      .populate('examType')
-      .populate('imageType')
-      .exec();
-  }
-
-  async findOne(id: Types.ObjectId) {
-    const database = await this.databaseModel
-      .findById(id)
-      .populate('examType')
-      .populate('imageType')
-      .exec();
-    if (!database)
+  async findOne(id: string) {
+    const database = await this.prisma.database.findUnique({
+      where: { id },
+      include: DATABASE_INCLUDE,
+    });
+    if (!database) {
       throw new NotFoundException('Banco de imagens não encontrado.');
-    return database;
+    }
+    return this.mapResponse(database);
   }
 
-  async update(id: Types.ObjectId, data: UpdateDatabaseDto) {
-    const database = await this.findOne(id);
-    if (data.name !== undefined && data.name !== database.name) {
-      await this.databaseAlreadyExists(data.name);
+  async update(
+    id: string,
+    data: UpdateDatabaseDto,
+    context: AuditContext = {},
+  ) {
+    const existing = await this.findOne(id);
+
+    if (data.name !== undefined && data.name !== existing.name) {
+      await this.assertNameAvailable(data.name);
     }
-    await this.validateTypes(data);
-    try {
-      const updated = await this.databaseModel
-        .findByIdAndUpdate(
-          id,
-          { $set: data },
-          { returnDocument: 'after', runValidators: true },
-        )
-        .exec();
-      if (!updated)
-        throw new NotFoundException('Banco de imagens não encontrado.');
-      return updated;
-    } catch (error) {
-      this.handleSaveError(error);
+    await this.validateTypeReferences(data.examTypeId, data.imageTypeId);
+
+    const updated = await this.prisma.database.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined
+          ? { description: data.description }
+          : {}),
+        ...(data.imageQuality !== undefined
+          ? {
+              imageQuality: Array.from(new Set(data.imageQuality)).sort(
+                (a, b) => a - b,
+              ),
+            }
+          : {}),
+        ...(data.examTypeId !== undefined
+          ? { examTypeId: data.examTypeId }
+          : {}),
+        ...(data.imageTypeId !== undefined
+          ? { imageTypeId: data.imageTypeId }
+          : {}),
+        ...(data.url !== undefined ? { url: data.url ?? '' } : {}),
+        ...(data.path !== undefined ? { path: data.path ?? '' } : {}),
+      },
+      include: DATABASE_INCLUDE,
+    });
+
+    await this.auditService.log({
+      actorId: context.actor?.id ?? null,
+      actorEmail: context.actor?.email ?? null,
+      action: AuditAction.DATABASE_UPDATED,
+      entityType: 'database',
+      entityId: updated.id,
+      details: { name: updated.name },
+      ipAddress: context.ipAddress,
+    });
+
+    return this.mapResponse(updated);
+  }
+
+  async remove(id: string, context: AuditContext = {}) {
+    await this.findOne(id);
+
+    const images = await this.prisma.medicalImage.findMany({
+      where: { databaseId: id },
+      select: { storedName: true },
+    });
+
+    const deleted = await this.prisma.database.delete({
+      where: { id },
+      include: DATABASE_INCLUDE,
+    });
+
+    if (images.length) {
+      await this.imageStorage.removeMany(images.map((img) => img.storedName));
+    }
+
+    await this.auditService.log({
+      actorId: context.actor?.id ?? null,
+      actorEmail: context.actor?.email ?? null,
+      action: AuditAction.DATABASE_DELETED,
+      entityType: 'database',
+      entityId: deleted.id,
+      details: { name: deleted.name, deletedImages: images.length },
+      ipAddress: context.ipAddress,
+    });
+
+    return this.mapResponse(deleted);
+  }
+
+  async validateTypeReferences(examTypeId?: string, imageTypeId?: string) {
+    if (examTypeId !== undefined) {
+      const exists = await this.prisma.examType.findUnique({
+        where: { id: examTypeId },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new NotFoundException('Tipo de exame não encontrado.');
+      }
+    }
+
+    if (imageTypeId !== undefined) {
+      const exists = await this.prisma.imageType.findUnique({
+        where: { id: imageTypeId },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new NotFoundException('Tipo de imagem não encontrado.');
+      }
     }
   }
 
-  async remove(id: Types.ObjectId) {
-    const database = await this.databaseModel.findByIdAndDelete(id).exec();
-    if (!database)
-      throw new NotFoundException('Banco de imagens não encontrado.');
-    return database;
-  }
-
-  async validateTypes(data: UpdateDatabaseDto, session?: ClientSession) {
-    if (
-      data.examType !== undefined &&
-      !(await this.examTypeModel
-        .exists({ _id: data.examType })
-        .session(session ?? null))
-    ) {
-      throw new NotFoundException('Tipo de exame não encontrado.');
-    }
-    if (
-      data.imageType !== undefined &&
-      !(await this.imageTypeModel
-        .exists({ _id: data.imageType })
-        .session(session ?? null))
-    ) {
-      throw new NotFoundException('Tipo de imagem não encontrado.');
-    }
-  }
-
-  async databaseAlreadyExists(name: string, session?: ClientSession) {
-    if (await this.databaseModel.exists({ name }).session(session ?? null)) {
-      throw new BadRequestException(
+  async assertNameAvailable(name: string) {
+    const existing = await this.prisma.database.findUnique({
+      where: { name },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException(
         'Já existe banco de imagens cadastrado com esse nome.',
       );
     }
   }
 
-  private handleSaveError(error: unknown): never {
-    if (error instanceof mongo.MongoServerError && error.code === 11000) {
-      throw new BadRequestException(
-        'Já existe banco de imagens cadastrado com esse nome.',
-      );
-    }
-    throw error;
+  private mapResponse(
+    record: Prisma.DatabaseGetPayload<{ include: typeof DATABASE_INCLUDE }>,
+  ) {
+    const { _count, ...rest } = record;
+    return {
+      ...rest,
+      imageCount: _count.images,
+    };
   }
 }

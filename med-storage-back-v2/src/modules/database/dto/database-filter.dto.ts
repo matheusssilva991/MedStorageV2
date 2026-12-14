@@ -2,23 +2,28 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsArray,
-  IsNumber,
+  IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
+  Min,
 } from 'class-validator';
-import { ListQuery } from '../../../list-query';
+import { ListQueryDto } from '../../../common/pagination/list-query';
+import { TrimString } from '../../../common/validation/validation.helpers';
 
-export class DatabaseFilterDto extends ListQuery {
+export class DatabaseFilterDto extends ListQueryDto {
+  @IsOptional()
+  @TrimString()
   @IsString()
   @MaxLength(200)
-  @IsOptional({ message: 'Nome do banco de imagens é opcional.' })
   @ApiPropertyOptional({ maxLength: 200 })
   name?: string;
 
+  @IsOptional()
+  @TrimString()
   @IsString()
   @MaxLength(200)
-  @IsOptional({ message: 'Descrição é opcional.' })
   @ApiPropertyOptional({ maxLength: 200 })
   description?: string;
 
@@ -37,26 +42,36 @@ export class DatabaseFilterDto extends ListQuery {
     }
   })
   @IsArray()
-  @IsNumber({}, { each: true })
+  @IsInt({ each: true })
+  @Min(0, { each: true })
   @ApiPropertyOptional({
     type: String,
-    description: 'Array de números codificado como JSON no parâmetro.',
+    description: 'Array de inteiros codificado como JSON no parâmetro.',
     example: '[1,2]',
   })
   imageQuality?: number[];
 
+  @IsOptional()
+  @IsUUID('4', { message: 'Identificador do tipo de exame inválido.' })
+  @ApiPropertyOptional({ format: 'uuid' })
+  examTypeId?: string;
+
+  @IsOptional()
+  @TrimString()
   @IsString()
   @MaxLength(200)
-  @IsOptional({ message: 'Nome do tipo de exame é opcional.' })
-  @ApiPropertyOptional({
-    maxLength: 200,
-    description: 'Nome do tipo de exame.',
-  })
+  @ApiPropertyOptional({ maxLength: 200, description: 'Nome do tipo de exame.' })
   examType?: string;
 
+  @IsOptional()
+  @IsUUID('4', { message: 'Identificador do tipo de imagem inválido.' })
+  @ApiPropertyOptional({ format: 'uuid' })
+  imageTypeId?: string;
+
+  @IsOptional()
+  @TrimString()
   @IsString()
   @MaxLength(200)
-  @IsOptional({ message: 'Nome do tipo de imagem é opcional.' })
   @ApiPropertyOptional({
     maxLength: 200,
     description: 'Nome do tipo de imagem.',
