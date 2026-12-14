@@ -39,3 +39,6 @@ docker-compose.override.yml
 
 # Sistema operacional
 Thumbs.db
+
+# Uploads locais
+uploads/
